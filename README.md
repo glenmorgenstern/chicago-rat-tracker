@@ -8,6 +8,7 @@ Built by Glen Morgenstern and Lienne Childs, growing out of our STAT 35800 (Stat
 
 ## What's on the dashboard
 
+- **Address lookup and ward reports:** type a Chicago address on the Summary page to see its ward, community area, census tract, and nearby requests, with a link to a printable one-page report for that ward (`ward-reports/ward-<n>.html`).
 - **Summary:** key insights for the month, generated automatically from the dashboard's numbers (written by Claude if an API key is configured, otherwise from a template).
 - **Wards:** map of forecast and recent request rates per 1,000 residents, modeled trend, and median days to close, with a sortable table of all 50 wards.
 - **Forecasts:** monthly history and 12-month forecast with an 80% range for any ward and citywide, plus a backtest of forecast accuracy.

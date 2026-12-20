@@ -39,6 +39,7 @@ jobs:
             any::MASS
             any::httr2
             any::jsonlite
+            any::base64enc
             any::here
             any::leaflet
             any::plotly

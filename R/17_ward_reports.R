@@ -1,0 +1,204 @@
+# 17_ward_reports.R
+# (1) A printable one-page report for each of the 50 wards.
+# (2) The compact data behind the dashboard's address lookup.
+#
+# Reports are written to dashboard/ward-reports/ward-<n>.html (one
+# self-contained file each, charts embedded). run_dashboard.R copies them
+# into the published site after Quarto renders, so they live at
+#   https://<site>/ward-reports/ward-43.html
+# Each page prints to a single US Letter sheet ("Print / Save as PDF").
+#
+# Inputs : outputs of 08, 09, 14, 15 (data/*.rds)
+# Outputs: dashboard/ward-reports/*.html, data/lookup.json
+
+suppressPackageStartupMessages({
+  library(tidyverse); library(lubridate); library(sf); library(jsonlite)
+  library(base64enc); library(htmltools); library(here)
+})
+sf_use_s2(FALSE)
+
+meta   <- readRDS(here("data", "dashboard_meta.rds"))
+ws     <- readRDS(here("data", "ward_summary.rds"))
+wp     <- readRDS(here("data", "ward_panel.rds"))
+wf     <- readRDS(here("data", "ward_forecast.rds"))
+tw     <- readRDS(here("data", "trends_ward.rds"))
+per    <- readRDS(here("data", "trends_periods.rds"))
+ts     <- readRDS(here("data", "tract_summary.rds"))
+wca    <- readRDS(here("data", "ward_ca.rds"))
+wshp   <- readRDS(here("data", "ward_shapes.rds"))
+tshp   <- readRDS(here("data", "tract_shapes.rds"))
+req    <- readRDS(here("data", "requests_ward.rds"))
+
+INK <- "#1B2A3A"; BLUE <- "#41B6E6"; DEEP <- "#1F6F94"; RED <- "#E4002B"; RED_TXT <- "#C8102E"
+SITE <- "https://glenmorgenstern.github.io/chicago-rat-tracker/"
+lm   <- meta$last_month
+fmt  <- scales::label_comma(accuracy = 1)
+mon  <- function(d) format(d, "%B %Y")
+out_dir <- here("dashboard", "ward-reports"); dir.create(out_dir, showWarnings = FALSE)
+
+png64 <- function(p, w, h) {
+  f <- tempfile(fileext = ".png")
+  ggsave(f, p, width = w, height = h, dpi = 200, bg = "white")
+  paste0("data:image/png;base64,", base64encode(f))
+}
+
+# citywide context for comparisons
+ranks <- ws %>% transmute(ward, rate_rank = rank(-rate_last12, ties.method = "min"))
+typical_days <- median(ws$median_days_to_close, na.rm = TRUE)
+tshp_s <- tshp %>% st_transform(3435) %>% st_simplify(dTolerance = 20) %>% st_transform(4326) %>%
+  left_join(ts %>% select(TRACT_FULL, ward, change, tract_no), by = "TRACT_FULL")
+
+report_css <- "
+@import url('https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap');
+:root { --ink:#1B2A3A; --muted:#51606F; --rule:#D5DCE3; --blue:#41B6E6; --red:#C8102E; }
+* { box-sizing: border-box; }
+body { font-family: 'Public Sans', system-ui, sans-serif; color: var(--ink); margin: 0;
+       background: #F3F6F8; }
+.page { width: 8.5in; min-height: 11in; margin: 24px auto; background: #fff; padding: 0.5in 0.55in;
+        box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+header { border-bottom: 3px solid var(--blue); box-shadow: 0 4px 0 0 #fff, 0 7px 0 0 var(--blue);
+         padding-bottom: 8px; margin-bottom: 16px; display: flex; justify-content: space-between;
+         align-items: flex-end; }
+h1 { font-size: 26px; margin: 0; font-weight: 800; letter-spacing: -0.01em; }
+.sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.brand { font-size: 12px; color: var(--muted); text-align: right; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+.stat { border: 1px solid var(--rule); border-radius: 4px; padding: 8px 10px; }
+.stat .v { font-size: 21px; font-weight: 800; line-height: 1.15; }
+.stat .l { font-size: 11px; color: var(--muted); line-height: 1.35; margin-top: 2px; }
+.up { color: var(--red); }
+.row { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; align-items: start; }
+h2 { font-size: 13px; text-transform: none; margin: 4px 0 6px; font-weight: 700; }
+img { width: 100%; display: block; }
+table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--rule); }
+th { font-weight: 700; } td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.fine { font-size: 10.5px; color: var(--muted); line-height: 1.45; margin-top: 12px; }
+.toolbar { width: 8.5in; margin: 16px auto 0; display: flex; gap: 10px; }
+.toolbar a, .toolbar button { font: inherit; font-size: 14px; padding: 6px 12px; border: 1px solid var(--rule);
+  border-radius: 4px; background: #fff; color: var(--ink); text-decoration: none; cursor: pointer; }
+.toolbar button { background: #1F6F94; color: #fff; border-color: #1F6F94; }
+a:focus-visible, button:focus-visible { outline: 3px solid #E4002B; outline-offset: 2px; }
+@media print { body { background: #fff; } .toolbar { display: none; }
+  .page { margin: 0; box-shadow: none; width: auto; min-height: auto; padding: 0.35in 0.4in; }
+  @page { size: letter; margin: 0.25in; } }
+"
+
+for (w in 1:50) {
+  s   <- ws %>% filter(ward == w); t <- tw %>% filter(ward == w)
+  rk  <- ranks$rate_rank[ranks$ward == w]
+  areas <- wca %>% filter(ward == w, share >= 0.05) %>%
+    mutate(lbl = sprintf("%s (%.0f%%)", ca_name, 100 * share)) %>% pull(lbl) %>% paste(collapse = ", ")
+  wt  <- ts %>% filter(ward == w)
+
+  # chart: history + forecast
+  h <- wp %>% filter(ward == w); f <- wf$ward %>% filter(ward == w)
+  p1 <- ggplot() +
+    geom_ribbon(data = f, aes(month_start, ymin = lo80, ymax = hi80), fill = BLUE, alpha = 0.25) +
+    geom_line(data = h, aes(month_start, y), color = INK, linewidth = 0.6) +
+    geom_line(data = f, aes(month_start, mean), color = DEEP, linewidth = 0.9, linetype = "22") +
+    geom_vline(xintercept = min(f$month_start), color = "gray60", linewidth = 0.3) +
+    scale_y_continuous(limits = c(0, NA), expand = expansion(c(0, 0.05))) +
+    scale_x_date(date_breaks = "1 year", date_labels = "%Y", expand = expansion(mult = c(0.01, 0.04))) +
+    labs(x = NULL, y = "Requests per month") +
+    theme_minimal(base_size = 9) + theme(panel.grid.minor = element_blank())
+  # map: the ward's tracts by change vs prior year
+  wpoly <- wshp %>% filter(ward == w)
+  tt <- tshp_s %>% filter(ward == w)
+  lim <- max(10, quantile(abs(ts$change), 0.98))
+  p2 <- ggplot() +
+    geom_sf(data = tt, aes(fill = pmax(pmin(change, lim), -lim)), color = "white", linewidth = 0.2) +
+    geom_sf(data = wpoly, fill = NA, color = INK, linewidth = 0.6) +
+    scale_fill_gradient2(low = DEEP, mid = "#F7F7F7", high = RED, limits = c(-lim, lim),
+                         name = "Change in\nrequests") +
+    theme_void(base_size = 8) + theme(legend.position = "right")
+
+  top <- wt %>% arrange(desc(change)) %>% slice_head(n = 6)
+  rows <- paste0(sprintf(
+    '<tr><td>%s</td><td>%s</td><td class="n">%s</td><td class="n">%s</td><td class="n %s">%+d</td></tr>',
+    top$tract_no, htmlEscape(top$ca_name), fmt(top$prev12), fmt(top$last12),
+    ifelse(top$change > 0, "up", ""), top$change), collapse = "")
+
+  cls <- function(x) if (isTRUE(x > 0)) "up" else ""
+  stat <- function(v, l, cl = "") sprintf('<div class="stat"><div class="v %s">%s</div><div class="l">%s</div></div>', cl, v, l)
+  stats <- paste0(
+    stat(fmt(t$last12), sprintf("requests, %s to %s<br>%s vs. the 12 months before",
+                                format(per$last12[1], "%b %Y"), format(per$last12[2], "%b %Y"),
+                                sprintf('<span class="%s">%+.1f%%</span>', cls(t$yoy12), t$yoy12))),
+    stat(fmt(t$last3), sprintf("requests, %s to %s<br>%s vs. the same months last year",
+                               format(per$last3[1], "%b"), format(per$last3[2], "%b %Y"),
+                               sprintf('<span class="%s">%+.1f%%</span>', cls(t$yoy3), t$yoy3))),
+    stat(sprintf("%.1f", s$rate_last12), sprintf("requests per 1,000 residents (15+), last 12 months<br>rank %d of 50 wards", rk)),
+    stat(fmt(s$next12), sprintf("requests forecast for the next 12 months<br>80%% range %s to %s",
+                                fmt(s$next12_lo80), fmt(s$next12_hi80))),
+    stat(sprintf("%.1f", s$median_days_to_close), sprintf("median days to close a request<br>typical ward: %.1f", typical_days)),
+    stat(sprintf("%.0f%%", s$pct_closed_7d), "of completed requests closed within 7 days (the city's target)"),
+    stat(sprintf("%d of %d", sum(wt$increasing), nrow(wt)), "census tracts with more requests than a year earlier"),
+    stat(sprintf("%+.1f%%", s$trend_pct_yr), sprintf("modeled long-run trend per year<br>rank %d of 50 (1 = fastest rising)", as.integer(s$trend_rank)),
+         cls(s$trend_pct_yr))
+  )
+
+  html <- sprintf('<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ward %d rodent report, %s - Chicago Rat Tracker</title><style>%s</style></head><body>
+<div class="toolbar"><a href="../index.html">Back to the dashboard</a>
+<button onclick="window.print()">Print / Save as PDF</button></div>
+<main class="page">
+<header><div><h1>Ward %d: rodent requests</h1>
+<div class="sub">%s</div><div class="sub">Data through %s</div></div>
+<div class="brand"><b>Chicago Rat Tracker</b><br>%s</div></header>
+<section class="stats">%s</section>
+<section class="row">
+<div><h2>Monthly requests, with 12-month forecast (dotted) and 80%% range</h2><img alt="Monthly rodent requests in Ward %d since January 2022 with a 12-month forecast" src="%s"></div>
+<div><h2>Census tracts: change vs. prior 12 months</h2><img alt="Map of census tracts in Ward %d shaded by change in requests" src="%s"></div>
+</section>
+<section><h2>Tracts with the biggest increases</h2>
+<table><thead><tr><th>Tract</th><th>Community area</th><th class="n">Prior 12 mo</th><th class="n">Last 12 mo</th><th class="n">Change</th></tr></thead>
+<tbody>%s</tbody></table></section>
+<p class="fine">These are 311 rodent baiting and rat complaint requests, not counts of rats: areas where residents report more often show more requests.
+Requests are assigned to the 2023 ward map from their coordinates. Tracts are shown in the ward that holds most of their requests.
+Forecast ranges show likely values but are not guarantees. Full methods: %s (About tab). Built by Glen Morgenstern and Lienne Childs.</p>
+</main></body></html>',
+    w, mon(lm), report_css, w, htmlEscape(areas), mon(lm), SITE, stats,
+    w, png64(p1, 4.6, 2.5), w, png64(p2, 3.2, 2.8), rows, SITE)
+  writeLines(html, file.path(out_dir, sprintf("ward-%d.html", w)))
+}
+cat("Wrote 50 ward reports to dashboard/ward-reports/\n")
+
+# ---- Address lookup data ------------------------------------------------------------
+geo_json <- function(x, keep) {
+  f <- tempfile(fileext = ".geojson")
+  st_write(x %>% select(all_of(keep)), f, driver = "GeoJSON", quiet = TRUE,
+           layer_options = c("COORDINATE_PRECISION=5", "RFC7946=YES"))
+  fromJSON(f, simplifyVector = FALSE)
+}
+w_geo <- geo_json(wshp %>% st_transform(3435) %>% st_simplify(dTolerance = 15) %>% st_transform(4326), "ward")
+t_geo <- geo_json(tshp %>% st_transform(3435) %>% st_simplify(dTolerance = 25) %>% st_transform(4326) %>%
+                    mutate(id = as.character(TRACT_FULL)), "id")
+
+ward_stats <- tw %>% left_join(ws %>% select(ward, rate_last12, next12, next12_lo80, next12_hi80,
+                                             median_days_to_close), by = "ward") %>%
+  left_join(ranks, by = "ward") %>%
+  transmute(ward, areas = community_areas, last12, prev12, yoy12 = round(yoy12, 1),
+            last3, prev3, yoy3 = round(yoy3, 1), rate = round(rate_last12, 1), rank = rate_rank,
+            next12 = round(next12), lo = round(next12_lo80), hi = round(next12_hi80),
+            days = round(median_days_to_close, 1))
+tract_stats <- ts %>% transmute(id = as.character(TRACT_FULL), tract_no, ca = ca_name, ward,
+                                last12, prev12, next12 = round(next12),
+                                lo = round(next12_lo), hi = round(next12_hi))
+# request locations, packed as small integers (1e-4 degrees, about 10 m) to keep the page light:
+# latitude = 41.6 + lat / 10000, longitude = -88 + lon / 10000
+pts <- function(from, to) {
+  d <- req %>% filter(CREATED_DATE_PARSED >= as.POSIXct(from),
+                      CREATED_DATE_PARSED < as.POSIXct(to %m+% months(1)))
+  list(lat = as.integer(round((d$LATITUDE - 41.6) * 1e4)),
+       lon = as.integer(round((d$LONGITUDE + 88) * 1e4)))
+}
+lookup <- list(
+  last3_label = sprintf("%s to %s", format(per$last3[1], "%b"), format(per$last3[2], "%b %Y")),
+  wards = w_geo, tracts = t_geo,
+  ward_stats = ward_stats, tract_stats = tract_stats,
+  pts_now  = pts(per$last3[1], per$last3[2]),
+  pts_prev = pts(per$last3[1] %m-% months(12), per$last3[2] %m-% months(12)))
+write(toJSON(lookup, auto_unbox = TRUE, digits = NA, dataframe = "rows"), here("data", "lookup.json"))
+cat(sprintf("Wrote data/lookup.json (%.0f KB)\n", file.size(here("data", "lookup.json")) / 1024))

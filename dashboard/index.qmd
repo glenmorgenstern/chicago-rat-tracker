@@ -96,16 +96,115 @@ htmltools::HTML(paste0(
 ### Column {width=32%}
 
 ```{r}
-#| title: "Where to look next"
-htmltools::HTML(
-  '<div class="glance lede" style="font-size:0.95rem">
+#| title: "Look up an address, and where to look next"
+lookup_json <- paste(readLines(here("data", "lookup.json"), warn = FALSE), collapse = "")
+htmltools::tagList(
+  htmltools::tags$script(type = "application/json", id = "rt-lookup", htmltools::HTML(lookup_json)),
+  htmltools::HTML('
+<div class="glance">
+<form id="rt-form" role="search" onsubmit="return false;">
+  <label for="rt-q" class="stat-note" style="display:block;margin-bottom:4px">Chicago street address</label>
+  <div style="display:flex;gap:6px">
+    <input id="rt-q" type="search" autocomplete="street-address" placeholder="e.g. 2045 N Lincoln Park W"
+           style="flex:1;min-width:0;padding:6px 8px;border:1px solid #B8C2CC;border-radius:4px;font:inherit">
+    <button id="rt-go" type="submit" style="padding:6px 12px;border:0;border-radius:4px;background:#1F6F94;color:#fff;font:inherit;font-weight:600">Look up</button>
+  </div>
+</form>
+<div id="rt-out" aria-live="polite" style="margin-top:10px"></div>
+<p class="fine" style="margin-top:8px">Address search by OpenStreetMap Nominatim (&copy; OpenStreetMap contributors). You can also type coordinates, like 41.92, -87.64.</p>
+<h2 style="font-size:1rem;font-weight:700;margin:1.2rem 0 0.6rem;border-top:1px solid #D5DCE3;padding-top:0.9rem">Where to look next</h2>
+<div class="lede" style="font-size:0.95rem">
+   <p><b>Ward reports:</b> a printable one-page report for each ward. Open one from an address lookup above, a ward on the Wards map, or the Wards table.</p>
    <p><b>Wards:</b> map and table of every ward: recent requests, forecasts, trends, and days to close.</p>
    <p><b>Forecasts:</b> monthly history and 12-month forecast for any ward or the whole city.</p>
    <p><b>Hotspots:</b> blocks where requests rose or fell over the past year.</p>
    <p><b>Tracts:</b> census-tract forecasts and leaderboards of where requests are rising.</p>
    <p><b>Trends:</b> year-over-year tables by ward and community area.</p>
-   <p><b>About:</b> how the numbers are made, and their limits.</p></div>')
+   <p><b>About:</b> how the numbers are made, and their limits.</p></div>
+</div>'),
+  htmltools::tags$script(htmltools::HTML(r"--(
+(function () {
+  var D = JSON.parse(document.getElementById('rt-lookup').textContent);
+  var out = document.getElementById('rt-out');
+  var fmt = function (x) { return Number(x).toLocaleString('en-US'); };
+  var sgn = function (x) { return (x > 0 ? '+' : '') + x.toFixed(1) + '%'; };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) {
+    return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); };
+  function inRing(x, y, r) {
+    var c = false;
+    for (var i = 0, j = r.length - 1; i < r.length; j = i++) {
+      var xi = r[i][0], yi = r[i][1], xj = r[j][0], yj = r[j][1];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) c = !c;
+    }
+    return c;
+  }
+  function inGeom(x, y, g) {
+    var polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+    for (var p = 0; p < polys.length; p++) {
+      if (!inRing(x, y, polys[p][0])) continue;
+      var hole = false;
+      for (var k = 1; k < polys[p].length; k++) if (inRing(x, y, polys[p][k])) hole = true;
+      if (!hole) return true;
+    }
+    return false;
+  }
+  function find(fc, lon, lat) {
+    for (var i = 0; i < fc.features.length; i++)
+      if (inGeom(lon, lat, fc.features[i].geometry)) return fc.features[i].properties;
+    return null;
+  }
+  function near(P, lat, lon, meters) {          // count requests within `meters`
+    var n = 0, kx = 111320 * Math.cos(lat * Math.PI / 180);
+    for (var i = 0; i < P.lat.length; i++) {
+      var dy = (41.6 + P.lat[i] / 1e4 - lat) * 111320, dx = (-88 + P.lon[i] / 1e4 - lon) * kx;
+      if (dx * dx + dy * dy <= meters * meters) n++;
+    }
+    return n;
+  }
+  function byKey(rows, key, val) { for (var i = 0; i < rows.length; i++) if (rows[i][key] == val) return rows[i]; return null; }
+  function show(lat, lon, label) {
+    var w = find(D.wards, lon, lat);
+    if (!w) { out.innerHTML = '<p>That location is outside the city’s wards. Try a full street address in the city.</p>'; return; }
+    var ws = byKey(D.ward_stats, 'ward', w.ward);
+    var t = find(D.tracts, lon, lat), ts = t ? byKey(D.tract_stats, 'id', t.id) : null;
+    var n1 = near(D.pts_now, lat, lon, 201), n0 = near(D.pts_prev, lat, lon, 201);
+    var cls = function (x) { return x > 0 ? ' style="color:#C8102E;font-weight:600"' : ''; };
+    var h = '<p style="margin-bottom:6px"><b>' + esc(label) + '</b></p>' +
+      '<p class="lede" style="font-size:0.95rem;margin-bottom:8px">Ward <b>' + w.ward + '</b> (' + esc(ws.areas) + ')' +
+      (ts ? '<br>' + esc(ts.ca) + ', census tract ' + esc(ts.tract_no) : '') + '</p>' +
+      '<p class="lede" style="font-size:0.95rem;margin-bottom:8px"><b>Within 1/8 mile (about a block):</b> ' + fmt(n1) +
+      ' requests in ' + esc(D.last3_label) + ', vs. ' + fmt(n0) + ' in the same months a year earlier.</p>' +
+      (ts ? '<p class="lede" style="font-size:0.95rem;margin-bottom:8px"><b>This tract:</b> ' + fmt(ts.last12) +
+        ' requests in the last 12 months, vs. ' + fmt(ts.prev12) + ' the year before. Forecast for the next 12 months: ' +
+        fmt(ts.next12) + ' (80% range ' + fmt(ts.lo) + ' to ' + fmt(ts.hi) + ').</p>' : '') +
+      '<p class="lede" style="font-size:0.95rem;margin-bottom:8px"><b>Ward ' + w.ward + ':</b> ' + fmt(ws.last12) +
+      ' requests in the last 12 months (<span' + cls(ws.yoy12) + '>' + sgn(ws.yoy12) + '</span> vs. the year before), ' +
+      ws.rate + ' per 1,000 residents (rank ' + ws.rank + ' of 50). Median ' + ws.days + ' days to close.</p>' +
+      '<p><a href="ward-reports/ward-' + w.ward + '.html"><b>Open the Ward ' + w.ward + ' report</b></a> (one page, printable)</p>';
+    out.innerHTML = h;
+  }
+  function go() {
+    var q = document.getElementById('rt-q').value.trim();
+    if (!q) return;
+    var m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (m) { show(parseFloat(m[1]), parseFloat(m[2]), q); return; }
+    out.innerHTML = '<p class="stat-note">Searching...</p>';
+    var full = /chicago/i.test(q) ? q : q + ', Chicago, IL';
+    var url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us' +
+      '&bounded=1&viewbox=-87.95,42.03,-87.52,41.64&q=' + encodeURIComponent(full);
+    fetch(url, { headers: { 'Accept-Language': 'en' } })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (!res.length) { out.innerHTML = '<p>No match found. Try including the street direction (N, S, E, W) and number.</p>'; return; }
+        show(parseFloat(res[0].lat), parseFloat(res[0].lon), res[0].display_name.split(', ').slice(0, 3).join(', '));
+      })
+      .catch(function () { out.innerHTML = '<p>Address search is unavailable right now. You can type coordinates instead, like 41.92, -87.64.</p>'; });
+  }
+  document.getElementById('rt-form').addEventListener('submit', go);
+})();
+)--")))
 ```
+
 
 # Wards
 
@@ -128,9 +227,10 @@ popup <- with(map_df, sprintf(
    Forecast, next 12 months: %s (80%% range %s to %s)<br>
    Change vs. prior 12 months: %+.0f%%<br>
    Modeled trend: %+.1f%% per year (rank %d of 50)<br>
-   Median days to close: %.1f",
+   Median days to close: %.1f<br>
+   <a href=\"ward-reports/ward-%d.html\"><b>Open the ward report</b></a>",
   ward, ca_popup, fmt(last12), rate_last12, fmt(next12), fmt(next12_lo80), fmt(next12_hi80),
-  pct_change_yoy, trend_pct_yr, as.integer(trend_rank), median_days_to_close))
+  pct_change_yoy, trend_pct_yr, as.integer(trend_rank), median_days_to_close, ward))
 
 add_layer <- function(m, var, pal, group) {
   m %>% addPolygons(data = map_df, fillColor = ~pal(map_df[[var]]), fillOpacity = 0.85,
@@ -204,8 +304,9 @@ summ %>%
   transmute(Ward = ward, `Last 12 mo` = last12, `Next 12 mo` = round(next12),
             `Per 1,000` = round(rate_last12, 1), `Trend %/yr` = round(trend_pct_yr, 1),
             `Days to close` = round(median_days_to_close, 1),
-            `Community areas` = ca_all) %>%
-  datatable(rownames = FALSE, class = "compact stripe nowrap",
+            `Community areas` = ca_all,
+            Report = sprintf('<a href="ward-reports/ward-%d.html">Report</a>', ward)) %>%
+  datatable(rownames = FALSE, class = "compact stripe nowrap", escape = FALSE,
             options = list(pageLength = 10, dom = "ftip", scrollX = TRUE,
                            language = list(search = "",
                                            searchPlaceholder = "Find a ward or neighborhood"),
