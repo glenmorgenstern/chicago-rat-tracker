@@ -24,6 +24,12 @@ suppressPackageStartupMessages({
 sf_use_s2(FALSE)
 PROJ <- 3435   # Illinois State Plane East (ft) for areas / intersections
 
+# Community-area names in the city file are upper case; fix title-casing quirks
+tidy_ca_name <- function(x) {
+  x <- str_to_title(x)
+  recode(x, "Ohare" = "O'Hare", "Mckinley Park" = "McKinley Park")
+}
+
 # ---- Ward polygons -----------------------------------------------------------
 ward_file <- list.files(here("data-raw"), pattern = "^Boundaries_-_Wards", full.names = TRUE)[1]
 wards <- read_csv(ward_file, show_col_types = FALSE) %>%
@@ -68,7 +74,7 @@ cat(sprintf("Requests with a 2023 ward: %d of %d (%.2f%% dropped: no coordinates
 tracts <- read_csv(here("data-raw", "Boundaries_-_Census_Tracts_-_2020_20261207.csv"),
                    show_col_types = FALSE) %>%
   st_as_sf(wkt = "the_geom", crs = 4326) %>%
-  select(TRACT_FULL) %>%
+  select(TRACT_FULL, COMMAREA, CA_NAME = COMMUNITY_AREA) %>%
   left_join(read_csv(here("data-raw", "us-svm-2-tract-filtered.csv"), show_col_types = FALSE),
             by = c("TRACT_FULL" = "area_code")) %>%
   filter(!is.na(svm)) %>%
@@ -104,3 +110,34 @@ cat(sprintf("Population preserved by interpolation: %.1f%%\n",
             100 * sum(ward_svm$pop15) / sum(tracts$population_15_plus)))
 saveRDS(ward_svm, here("data", "ward_svm.rds"))
 write_csv(ward_svm, here("output", "tables", "ward_svm.csv"))
+
+# ---- 3. Which community areas make up each ward? --------------------------------
+# Wards and community areas do not nest: most wards span several community
+# areas. Share = fraction of the ward's residents (15+) living in each area.
+# Eight tracts have no community area in the city's file; fill them with the
+# assignments made in 01_svm_crosswalk.R (saved in output/tables).
+fix_file <- here("output", "tables", "unassigned_tract_fixes.csv")
+fixes <- if (file.exists(fix_file)) read_csv(fix_file, show_col_types = FALSE) %>%
+  select(TRACT_FULL, COMMAREA_fix) else tibble(TRACT_FULL = numeric(), COMMAREA_fix = numeric())
+ca_lookup <- read_csv(here("data-raw", "Boundaries_-_Census_Tracts_-_2020_20261207.csv"),
+                      col_select = c(COMMAREA, COMMUNITY_AREA), show_col_types = FALSE) %>%
+  filter(!is.na(COMMAREA)) %>% distinct(COMMAREA, .keep_all = TRUE) %>%
+  transmute(COMMAREA, ca_name = tidy_ca_name(COMMUNITY_AREA))
+
+ward_ca <- pieces %>%
+  left_join(fixes, by = "TRACT_FULL") %>%
+  mutate(COMMAREA = coalesce(COMMAREA, COMMAREA_fix)) %>%
+  filter(!is.na(COMMAREA), pop_alloc > 0) %>%
+  group_by(ward, COMMAREA) %>%
+  summarise(pop = sum(pop_alloc), .groups = "drop") %>%
+  group_by(ward) %>% mutate(share = pop / sum(pop)) %>% ungroup() %>%
+  left_join(ca_lookup, by = "COMMAREA") %>%
+  arrange(ward, desc(share))
+saveRDS(ward_ca, here("data", "ward_ca.rds"))
+write_csv(ward_ca, here("output", "tables", "ward_community_areas.csv"))
+
+n_ca <- ward_ca %>% filter(share >= 0.05) %>% count(ward)
+cat(sprintf("Community areas per ward (>= 5%% of residents): median %d, range %d-%d; ",
+            median(n_ca$n), min(n_ca$n), max(n_ca$n)),
+    sprintf("%d of 50 wards are >= 90%% one community area\n",
+            sum(tapply(ward_ca$share, ward_ca$ward, max) >= 0.9)))

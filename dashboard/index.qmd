@@ -32,11 +32,27 @@ panel    <- readRDS(here("data", "ward_panel.rds"))
 fc       <- readRDS(here("data", "ward_forecast.rds"))
 bt       <- readRDS(here("data", "ward_backtest.rds"))
 grid     <- readRDS(here("data", "hotspot_grid.rds"))
+ward_ca  <- readRDS(here("data", "ward_ca.rds"))
 
 INK <- "#1B2A3A"; BLUE <- "#41B6E6"; DEEP <- "#1F6F94"; RED <- "#E4002B"
 thru     <- format(meta$last_month, "%B %Y")
 fc_from  <- format(min(fc$ward$month_start), "%b %Y")
 fc_to    <- format(max(fc$ward$month_start), "%b %Y")
+# Community areas in each ward: popup list (>= 5% of residents) and a short
+# label for the forecast dropdown (>= 10%, at most 3 names)
+ca_lists <- ward_ca %>%
+  group_by(ward) %>%
+  summarise(
+    ca_popup = paste(sprintf("%s (%.0f%%)", ca_name[share >= 0.05], 100 * share[share >= 0.05]),
+                     collapse = ", "),
+    ca_all   = paste(ca_name[share >= 0.05], collapse = ", "),
+    ca_short = {
+      nm <- ca_name[share >= 0.10]
+      if (length(nm) > 3) paste0(paste(nm[1:3], collapse = ", "), ", +", length(nm) - 3, " more")
+      else paste(nm, collapse = ", ")
+    },
+    .groups = "drop")
+summ     <- summ %>% left_join(ca_lists, by = "ward")
 map_df   <- wards %>% left_join(summ, by = "ward")
 fmt      <- scales::label_comma(accuracy = 1)
 ```
@@ -57,12 +73,13 @@ pal_days  <- colorNumeric(c("#F2FAFD", BLUE, DEEP, INK), map_df$median_days_to_c
 
 popup <- with(map_df, sprintf(
   "<b>Ward %d</b><br>
+   <span style=\"color:#51606F\">%s</span><br>
    Last 12 months: %s requests (%.1f per 1,000 residents 15+)<br>
    Forecast, next 12 months: %s (80%% range %s to %s)<br>
    Change vs. prior 12 months: %+.0f%%<br>
    Modeled trend: %+.1f%% per year (rank %d of 50)<br>
    Median days to close: %.1f",
-  ward, fmt(last12), rate_last12, fmt(next12), fmt(next12_lo80), fmt(next12_hi80),
+  ward, ca_popup, fmt(last12), rate_last12, fmt(next12), fmt(next12_lo80), fmt(next12_hi80),
   pct_change_yoy, trend_pct_yr, as.integer(trend_rank), median_days_to_close))
 
 add_layer <- function(m, var, pal, group) {
@@ -131,9 +148,12 @@ htmltools::HTML(sprintf(
 summ %>%
   transmute(Ward = ward, `Last 12 mo` = last12, `Next 12 mo` = round(next12),
             `Per 1,000` = round(rate_last12, 1), `Trend %/yr` = round(trend_pct_yr, 1),
-            `Days to close` = round(median_days_to_close, 1)) %>%
-  datatable(rownames = FALSE, class = "compact stripe",
-            options = list(pageLength = 10, dom = "tip", scrollX = TRUE,
+            `Days to close` = round(median_days_to_close, 1),
+            `Community areas` = ca_all) %>%
+  datatable(rownames = FALSE, class = "compact stripe nowrap",
+            options = list(pageLength = 10, dom = "ftip", scrollX = TRUE,
+                           language = list(search = "",
+                                           searchPlaceholder = "Find a ward or neighborhood"),
                            order = list(list(4, "desc"))))
 ```
 
@@ -165,7 +185,8 @@ for (w in 1:50) {
               text = ~hover_fc(month_start, mean, lo80, hi80), hoverinfo = "text")
 }
 buttons <- lapply(1:50, function(w) list(
-  method = "restyle", label = paste("Ward", w),
+  method = "restyle",
+  label = sprintf("Ward %d (%s)", w, ca_lists$ca_short[ca_lists$ward == w]),
   args = list("visible", as.list(rep(1:50 == w, each = 3)))))
 p %>% layout(
   updatemenus = list(list(buttons = buttons, active = default_ward - 1,

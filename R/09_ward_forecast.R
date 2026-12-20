@@ -176,7 +176,9 @@ ca_names <- read_csv(here("data-raw", "Boundaries_-_Census_Tracts_-_2020_2026120
                      col_select = c(COMMAREA, COMMUNITY_AREA), show_col_types = FALSE) %>%
   filter(!is.na(COMMAREA)) %>%
   distinct(COMMAREA, .keep_all = TRUE) %>%
-  transmute(ca_name = str_to_title(COMMUNITY_AREA), COMMUNITY_AREA = as.numeric(COMMAREA))
+  transmute(ca_name = recode(str_to_title(COMMUNITY_AREA),
+                             "Ohare" = "O'Hare", "Mckinley Park" = "McKinley Park"),
+            COMMUNITY_AREA = as.numeric(COMMAREA))
 
 # Label each cell with the ward and community area holding most of its requests
 cell_labels <- req %>%
