@@ -66,6 +66,47 @@ map_df   <- wards %>% left_join(summ, by = "ward")
 fmt      <- scales::label_comma(accuracy = 1)
 ```
 
+# Summary
+
+## Row
+
+### Column {width=68%}
+
+```{r}
+#| title: !expr 'sprintf("Key insights, data through %s", format(meta$last_month, "%B %Y"))'
+ins <- readRDS(here("data", "insights.rds"))
+htmltools::HTML(paste0(
+  '<div class="glance">',
+  '<p class="lede" style="max-width:none;font-size:1.1rem"><strong style="color:inherit">',
+  htmltools::htmlEscape(ins$headline), '</strong></p>',
+  '<ul class="lede" style="max-width:none">',
+  paste0(vapply(ins$bullets, function(b) paste0(
+    '<li style="margin-bottom:0.6rem">', htmltools::htmlEscape(b$text),
+    if (length(b$items)) paste0('<ul style="margin-top:0.2rem">',
+      paste0('<li>', htmltools::htmlEscape(b$items), '</li>', collapse = ""), '</ul>') else "",
+    '</li>'), ""), collapse = ""),
+  '</ul>',
+  '<p class="fine">These are 311 requests, not counts of rats. ',
+  if (ins$source == "ai")
+    sprintf('This summary was written automatically by Claude (%s), an AI model, using only the numbers on this dashboard; every number in it was checked against those numbers before publishing.', ins$model)
+  else 'This summary is generated automatically each month from the numbers on this dashboard.',
+  '</p></div>'))
+```
+
+### Column {width=32%}
+
+```{r}
+#| title: "Where to look next"
+htmltools::HTML(
+  '<div class="glance lede" style="font-size:0.95rem">
+   <p><b>Wards:</b> map and table of every ward: recent requests, forecasts, trends, and days to close.</p>
+   <p><b>Forecasts:</b> monthly history and 12-month forecast for any ward or the whole city.</p>
+   <p><b>Hotspots:</b> blocks where requests rose or fell over the past year.</p>
+   <p><b>Tracts:</b> census-tract forecasts and leaderboards of where requests are rising.</p>
+   <p><b>Trends:</b> year-over-year tables by ward and community area.</p>
+   <p><b>About:</b> how the numbers are made, and their limits.</p></div>')
+```
+
 # Wards
 
 ## Row {height=100%}
@@ -98,17 +139,17 @@ add_layer <- function(m, var, pal, group) {
                     highlightOptions = highlightOptions(weight = 3, color = RED,
                                                         bringToFront = TRUE))
 }
-groups <- c("Forecast: next 12 months", "Last 12 months", "Trend", "Days to close")
+groups <- c("Last 12 months", "Forecast: next 12 months", "Trend", "Days to close")
 
 leaflet(options = leafletOptions(minZoom = 9)) %>%
   addProviderTiles(providers$Esri.WorldGrayCanvas) %>%
-  add_layer("rate_next12", pal_fc, groups[1]) %>%
-  add_layer("rate_last12", pal_last, groups[2]) %>%
+  add_layer("rate_last12", pal_last, groups[1]) %>%
+  add_layer("rate_next12", pal_fc, groups[2]) %>%
   add_layer("trend_pct_yr", pal_trend, groups[3]) %>%
   add_layer("median_days_to_close", pal_days, groups[4]) %>%
-  addLegend("bottomright", opacity = 0.9, pal = pal_fc, values = map_df$rate_next12, group = groups[1],
+  addLegend("bottomright", opacity = 0.9, pal = pal_fc, values = map_df$rate_next12, group = groups[2],
             title = "Forecast requests<br>per 1,000 residents") %>%
-  addLegend("bottomright", opacity = 0.9, pal = pal_last, values = map_df$rate_last12, group = groups[2],
+  addLegend("bottomright", opacity = 0.9, pal = pal_last, values = map_df$rate_last12, group = groups[1],
             title = "Requests per 1,000<br>(last 12 months)") %>%
   addLegend("bottomright", opacity = 0.9, pal = pal_trend, values = c(-lim, lim), group = groups[3],
             title = "Modeled trend<br>(% per year)") %>%
@@ -117,19 +158,24 @@ leaflet(options = leafletOptions(minZoom = 9)) %>%
   addLayersControl(baseGroups = groups, position = "topleft",
                    options = layersControlOptions(collapsed = FALSE)) %>%
   hideGroup(groups[-1]) %>%
+  setView(-87.68, 41.84, zoom = 10) %>%
   htmlwidgets::onRender("
     function(el, x) {
-      // Show only the legend that belongs to the selected layer
+      // Show only the legend that belongs to the selected layer. The map starts
+      // in a hidden tab, so re-apply whenever leaflet redraws its controls.
+      var map = this, current = 'Last 12 months';
       var keys = {'Forecast: next 12 months': 'Forecast requests',
                   'Last 12 months': 'last 12 months', 'Trend': 'Modeled trend',
                   'Days to close': 'Median days'};
-      function sync(name) {
+      function sync() {
         el.querySelectorAll('.legend').forEach(function(lg) {
-          lg.style.display = lg.textContent.indexOf(keys[name]) >= 0 ? '' : 'none';
+          lg.style.display = lg.textContent.indexOf(keys[current]) >= 0 ? '' : 'none';
         });
       }
-      sync('Forecast: next 12 months');
-      this.on('baselayerchange', function(e) { sync(e.name); });
+      map.on('baselayerchange', function(e) { current = e.name; sync(); });
+      map.on('resize', sync);
+      new MutationObserver(sync).observe(el, {childList: true, subtree: true});
+      sync();
     }")
 ```
 
@@ -163,7 +209,7 @@ summ %>%
             options = list(pageLength = 10, dom = "ftip", scrollX = TRUE,
                            language = list(search = "",
                                            searchPlaceholder = "Find a ward or neighborhood"),
-                           order = list(list(4, "desc"))))
+                           order = list(list(1, "desc"))))
 ```
 
 # Forecasts
@@ -326,20 +372,25 @@ leaflet(options = leafletOptions(minZoom = 9)) %>%
 ### Column {width=42%}
 
 ```{r}
-#| title: "Ward leaderboard: tracts with more requests than a year ago"
+#| title: "Ward leaderboard: change in requests vs. last year, and tracts with more requests than a year ago"
 ca_short <- ward_ca %>% filter(share >= 0.10) %>% group_by(ward) %>%
   summarise(areas = paste(head(ca_name, 3), collapse = ", "))
+# ward change uses true ward totals (same numbers as the Trends tab); tract
+# counts use each tract's majority ward
 wboard %>% left_join(ca_short, by = "ward") %>%
-  transmute(Ward = ward, `Community areas` = areas, `Tracts up` = tracts_up,
-            Tracts = tracts, `% of tracts up` = round(share_up),
-            `Requests vs. last year` = sprintf("%+.0f%%", pct_change),
-            rank = rank(-tracts_up, ties.method = "min")) %>%
-  datatable(rownames = FALSE, class = "compact stripe nowrap",
+  left_join(tr_ward %>% select(ward, yoy12), by = "ward") %>%
+  transmute(Ward = ward, `Community areas` = areas,
+            `Requests vs. last year (%)` = round(yoy12, 1),
+            `Tracts up` = tracts_up, Tracts = tracts, `% of tracts up` = round(share_up),
+            rank = rank(-yoy12, ties.method = "min")) %>%
+  datatable(rownames = FALSE, class = "compact stripe",
             options = list(pageLength = 10, dom = "ftip", scrollX = TRUE,
                            language = list(search = "", searchPlaceholder = "Find a ward or neighborhood"),
                            order = list(list(2, "desc")),
-                           columnDefs = list(list(visible = FALSE, targets = 6)))) %>%
-  formatStyle("Tracts up", valueColumns = "rank",
+                           columnDefs = list(list(visible = FALSE, targets = 6),
+                                             list(width = "30%", targets = 1)))) %>%
+  formatStyle("Requests vs. last year (%)", color = styleInterval(0, c(INK, RED_TXT))) %>%
+  formatStyle("Requests vs. last year (%)", valueColumns = "rank",
               fontWeight = styleInterval(5.5, c("bold", "normal")))
 ```
 

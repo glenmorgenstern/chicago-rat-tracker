@@ -8,6 +8,7 @@ Built by Glen Morgenstern and Lienne Childs, growing out of our STAT 35800 (Stat
 
 ## What's on the dashboard
 
+- **Summary:** key insights for the month, generated automatically from the dashboard's numbers (written by Claude if an API key is configured, otherwise from a template).
 - **Wards:** map of forecast and recent request rates per 1,000 residents, modeled trend, and median days to close, with a sortable table of all 50 wards.
 - **Forecasts:** monthly history and 12-month forecast with an 80% range for any ward and citywide, plus a backtest of forecast accuracy.
 - **Hotspots:** squares about 1,000 ft on a side showing where requests rose or fell versus the previous year.
@@ -81,5 +82,6 @@ Pull before you start working: the workflow commits new data every month.
 ## Maintenance
 
 - **If a monthly run fails,** the previous dashboard stays online. Open the failed run on the Actions tab and click "Re-run jobs"; if it fails again, the log shows the error.
+- **AI summary (optional):** add an Anthropic API key as the repository secret `ANTHROPIC_API_KEY`. Each month `R/16_insights.R` sends Claude only the computed facts, checks every number in the reply against them, and falls back to the template summary if anything doesn't match or the call fails. Cost is about a cent a month.
 - **API token (optional):** a free Data Portal app token stored as the repository secret `SOCRATA_APP_TOKEN` avoids rate limits.
 - **Basemap:** maps use Esri World Gray Canvas tiles, which need no key. CARTO tiles now require an API key.
