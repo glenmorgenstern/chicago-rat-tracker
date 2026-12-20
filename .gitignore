@@ -1,4 +1,14 @@
-.Rproj.user
+# R
 .Rhistory
 .RData
-.Ruserdata
+.Rproj.user/
+# Regenerable outputs (rerun run_all.R / run_dashboard.R)
+output/models/*.rds
+data/*.rds
+# ...except the running request file, which the monthly update builds on
+!data/requests.rds
+# Quarto build output (published by GitHub Actions, not committed)
+dashboard/_site/
+dashboard/index_files/
+.quarto/
+dashboard/.quarto/

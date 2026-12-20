@@ -1,0 +1,45 @@
+/*-- scss:defaults --*/
+// Chicago flag palette: light blue stripes, red stars, on white
+$ink:        #1B2A3A;
+$flag-blue:  #41B6E6;
+$star-red:   #E4002B;
+$mist:       #EAF6FC;
+$rule:       #D5DCE3;
+
+$body-color: $ink;
+$primary: #1F6F94;        // darker flag blue for text contrast on white
+$link-color: #1F6F94;
+$font-family-sans-serif: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+$headings-font-weight: 700;
+$navbar-bg: #FFFFFF;
+$navbar-fg: $ink;
+$navbar-hl: $star-red;
+$border-radius: 4px;
+
+/*-- scss:rules --*/
+@import url('https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap');
+
+// The flag motif: two thin blue stripes under the navbar, carried once
+.navbar {
+  border-bottom: 3px solid $flag-blue;
+  box-shadow: 0 4px 0 0 #FFFFFF, 0 7px 0 0 $flag-blue;
+  margin-bottom: 8px;
+}
+.navbar-title { font-weight: 800; letter-spacing: -0.01em; }
+
+.card { border-color: $rule; box-shadow: none; }
+.card-header { background: #FFFFFF; font-weight: 600; border-bottom: 1px solid $rule; }
+
+.lede { font-size: 0.98rem; line-height: 1.55; max-width: 62ch; }
+.lede strong { color: $star-red; }
+.stat { font-size: 1.6rem; font-weight: 800; line-height: 1.1; color: $ink; }
+.stat-note { color: #51606F; font-size: 0.88rem; margin-bottom: 0.6rem; }
+.fine { color: #51606F; font-size: 0.85rem; line-height: 1.5; max-width: 70ch; }
+
+a:focus-visible, button:focus-visible, select:focus-visible {
+  outline: 3px solid $star-red; outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.glance { display: block; overflow-y: auto; }
+.glance .stat, .glance p { flex-shrink: 0; }
+table.dataTable { font-size: 0.85rem; }

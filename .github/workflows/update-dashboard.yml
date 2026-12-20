@@ -1,0 +1,71 @@
+name: Update Chicago Rat Tracker
+
+on:
+  schedule:
+    - cron: "0 14 3 * *"     # 3rd of each month, 14:00 UTC (8 or 9 am in Chicago)
+  workflow_dispatch:          # adds a "Run workflow" button on the Actions tab
+
+permissions:
+  contents: write             # commit the updated data back to the repo
+  pages: write                # publish the dashboard
+  id-token: write
+
+concurrency:
+  group: dashboard
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true     # prebuilt Linux binaries, much faster installs
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          packages: |
+            any::tidyverse
+            any::lubridate
+            any::sf
+            any::glmmTMB
+            any::lme4
+            any::MASS
+            any::httr2
+            any::here
+            any::leaflet
+            any::plotly
+            any::DT
+            any::htmlwidgets
+            any::htmltools
+            any::knitr
+            any::rmarkdown
+
+      - uses: quarto-dev/quarto-actions/setup@v2
+
+      - name: Pull new data, refit, render
+        env:
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+        run: Rscript run_dashboard.R
+
+      - name: Commit updated data
+        # A commit every month also keeps GitHub from pausing this schedule
+        # (scheduled workflows stop after 60 days without repo activity).
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898294+github-actions[bot]@users.noreply.github.com"
+          git add data/requests.rds output/tables/ward_*.csv
+          git diff --staged --quiet || git commit -m "Monthly data update $(date +%Y-%m-%d)"
+          git push
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dashboard/_site
+      - id: deploy
+        uses: actions/deploy-pages@v4
