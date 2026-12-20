@@ -1,49 +1,81 @@
-# Rats! Modeling Chicago 311 rodent-baiting requests
-STAT 35800 final project, Lienne Childs and Glen Morgenstern.
+# Chicago Rat Tracker
 
-## Layout
-```
-data-raw/   inputs (311 extract, tract SVM, 2020 tract boundaries) - not edited by code
-data/       derived data (ca_svm.rds, ca_shapes.rds, panel.rds) - regenerated
-R/          numbered scripts, run in order
-output/     figures/, tables/ (commit these), models/ (cached fits, git-ignored)
-run_all.R   runs everything
-```
+**Live dashboard: https://glenmorgenstern.github.io/chicago-rat-tracker/**
 
-## Scripts
+Monthly ward-level maps and 12-month forecasts of 311 rodent baiting and rat complaint requests across Chicago's 50 wards. The dashboard rebuilds itself on the 3rd of each month from the City of Chicago Data Portal.
+
+Built by Glen Morgenstern and Lienne Childs, growing out of our STAT 35800 (Statistical Applications) final project at the University of Chicago.
+
+## What's on the dashboard
+
+- **Wards:** map of forecast and recent request rates per 1,000 residents, modeled trend, and median days to close, with a sortable table of all 50 wards.
+- **Forecasts:** monthly history and 12-month forecast with an 80% range for any ward and citywide, plus a backtest of forecast accuracy.
+- **Hotspots:** roughly 300 m cells showing where requests rose or fell versus the previous year.
+- **About:** methods and caveats in plain language.
+
+**These are requests, not rats.** A ward can have more requests because residents report more often, not only because it has more rats. Use the figures alongside inspection data and crew knowledge.
+
+## How it works
+
+1. `R/00_fetch_new_data.R` pulls new rodent requests from the Data Portal API and appends them to `data/requests.rds`. It re-pulls the last 90 days each time so recently closed requests get their updated status.
+2. `R/08_ward_crosswalk.R` assigns every request to the 2023 ward map from its coordinates (about 16% of pre-redistricting requests carry a different ward in the city's own field) and allocates census-tract population and social vulnerability to wards by land area.
+3. `R/09_ward_forecast.R` fits a negative binomial mixed-effects model (seasonal month effects, a citywide trend, and a level and trend for each ward, with population as an offset), backtests it on the most recent 12 months, and produces 12-month forecasts.
+4. `dashboard/index.qmd` renders the dashboard with Quarto.
+5. `.github/workflows/update-dashboard.yml` runs all of the above monthly with GitHub Actions, commits the updated data, and publishes to GitHub Pages.
+
+## The original analysis
+
+The STAT 35800 project modeled monthly requests across Chicago's 77 community areas from January 2022 to October 2026. Main findings:
+
+- Random intercepts and slopes by community area roughly halved out-of-sample forecast error compared with models without them.
+- Social vulnerability did not explain differences in request levels, but more vulnerable areas saw faster declines in requests over time.
+- Lincoln Park's requests rose about 4% per year while most areas fell, but its trend ranked around 16th of 77, so it was not an outlier.
+
+Scripts `R/01` through `R/07` reproduce that analysis (`run_all.R` runs them in order). Results are summarized in `RESULTS.md`, with figures and tables in `output/`.
+
 | Script | What it does |
 |---|---|
-| 01_svm_crosswalk.R | Tract SVM to 77 community areas (pop-weighted, 15+); dissolves tracts into CA polygons |
-| 02_build_panel.R | Balanced 77 x 58 area-month panel, offset, SVM, LP flag, no-Alderman counts |
-| 03_maps.R | Per-capita and SVM choropleths, % change map, SVM scatter, Lincoln Park zoom-in |
-| 04_models.R | M0-M6 sequence, BIC, chi-bar-square LRTs, variance explained, SVM domains |
-| 05_lincoln_park.R | BLUP ranking, placebo ranking of area trends, ITS level shifts, Alderman sensitivity |
-| 06_forecast_diagnostics.R | Residual autocorrelation; train 2022-25 / test Jan-Oct 2026 forecasts |
-| 07_ar1_sensitivity.R | M4/M5 with AR(1) within-area errors |
+| 01_svm_crosswalk.R | Tract SVM to 77 community areas (population-weighted, age 15+) |
+| 02_build_panel.R | Balanced 77 x 58 area-month panel |
+| 03_maps.R | Choropleths, SVM scatter, Lincoln Park zoom-in |
+| 04_models.R | Nested model sequence M0-M6, BIC, mixture chi-square LRTs, SVM domains |
+| 05_lincoln_park.R | Lincoln Park trend rankings, interrupted time series, sensitivity checks |
+| 06_forecast_diagnostics.R | Residual autocorrelation; out-of-sample forecast comparison |
+| 07_ar1_sensitivity.R | AR(1) versions of the final models |
 
-## Requirements
-R >= 4.3; packages: tidyverse, lubridate, glmmTMB, MASS, sf, patchwork, hexbin, here.
-Open the project from the repo root (the `.here` file anchors paths).
+## Data sources
 
-## Working together
-Each person owns different scripts to avoid merge conflicts. Pull before you start,
-commit small, and do not commit `output/models/` (fits are cached locally and rebuilt by `run_all.R`).
+- [311 Service Requests](https://data.cityofchicago.org/Service-Requests/311-Service-Requests/v6vf-nfxy), City of Chicago Data Portal, filtered to rodent request types with duplicates removed
+- Boundaries - Census Tracts - 2020, and Boundaries - Wards (2023-), City of Chicago Data Portal
+- Social Vulnerability Metric (SVM Atlas), tract level, based on the 2019-2023 American Community Survey
 
-## Chicago Rat Tracker: ward dashboard (monthly auto-update)
-| File | What it does |
-|---|---|
-| R/00_fetch_new_data.R | Pulls new rodent requests from the Chicago Data Portal API and appends them to `data/requests.rds` (re-pulls the last 90 days to catch status changes) |
-| R/08_ward_crosswalk.R | Assigns every request to a 2023 ward from its coordinates; allocates tract population and SVM to wards by land area |
-| R/09_ward_forecast.R | Ward-month panel, 12-month backtest, 12-month forecast with 80% ranges, ward summary, hotspot grid |
-| dashboard/index.qmd | Quarto dashboard: ward map, forecasts, hotspots, methods |
-| run_dashboard.R | Runs the three scripts and renders the dashboard (`SKIP_FETCH=1` to skip the API call) |
-| .github/workflows/update-dashboard.yml | Runs `run_dashboard.R` on the 3rd of each month and publishes to GitHub Pages |
+## Repository layout
 
-### One-time setup on GitHub
-1. Push the repo, including `data/requests.rds`.
-2. Settings > Pages > Source: **GitHub Actions**.
-3. Optional: get a free app token on the Chicago Data Portal (sign in > Developer Settings), then add it under Settings > Secrets and variables > Actions as `SOCRATA_APP_TOKEN`.
-4. Actions tab > "Update Chicago Rat Tracker" > **Run workflow** for the first build. The dashboard URL appears in the run summary (usually `https://<user>.github.io/STAT35800/`).
+```
+R/                 analysis (01-07) and dashboard pipeline (00, 08, 09) scripts
+dashboard/         Quarto dashboard source
+data-raw/          original inputs, never modified by code
+data/requests.rds  running request file, updated monthly by the workflow
+output/            figures and tables
+run_all.R          reproduces the STAT 35800 analysis
+run_dashboard.R    fetches new data and rebuilds the dashboard
+```
 
-### Before the first real run
-Check the filters in `R/00_fetch_new_data.R` (request type and duplicate flag) against the cleaning you used for the original extract. Then run `Rscript run_dashboard.R` locally once and compare the new months to the old ones.
+## Running it locally
+
+Requires R 4.3 or later, [Quarto](https://quarto.org), and these packages:
+
+```r
+install.packages(c("tidyverse", "lubridate", "sf", "glmmTMB", "lme4", "httr2", "here",
+                   "leaflet", "plotly", "DT", "htmlwidgets", "hexbin", "patchwork"))
+```
+
+Open `STAT35800.Rproj`, then run `source("run_dashboard.R")`. Set `Sys.setenv(SKIP_FETCH = "1")` first to rebuild from existing data without calling the API. The dashboard is written to `dashboard/_site/index.html`.
+
+Pull before you start working: the workflow commits new data every month.
+
+## Maintenance
+
+- **If a monthly run fails,** the previous dashboard stays online. Open the failed run on the Actions tab and click "Re-run jobs"; if it fails again, the log shows the error.
+- **API token (optional):** a free Data Portal app token stored as the repository secret `SOCRATA_APP_TOKEN` avoids rate limits.
+- **Basemap:** maps use Esri World Gray Canvas tiles, which need no key. CARTO tiles now require an API key.
