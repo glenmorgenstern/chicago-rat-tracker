@@ -10,7 +10,9 @@ Built by Glen Morgenstern and Lienne Childs, growing out of our STAT 35800 (Stat
 
 - **Wards:** map of forecast and recent request rates per 1,000 residents, modeled trend, and median days to close, with a sortable table of all 50 wards.
 - **Forecasts:** monthly history and 12-month forecast with an 80% range for any ward and citywide, plus a backtest of forecast accuracy.
-- **Hotspots:** roughly 300 m cells showing where requests rose or fell versus the previous year.
+- **Hotspots:** squares about 1,000 ft on a side showing where requests rose or fell versus the previous year.
+- **Tracts:** forecasts for 786 census tracts, a tract leaderboard of the biggest year-over-year changes, and a ward leaderboard counting tracts with more requests than a year ago.
+- **Trends:** year-over-year tables by ward and community area for the last 12 and last 3 months.
 - **About:** methods and caveats in plain language.
 
 **These are requests, not rats.** A ward can have more requests because residents report more often, not only because it has more rats. Use the figures alongside inspection data and crew knowledge.
@@ -20,8 +22,9 @@ Built by Glen Morgenstern and Lienne Childs, growing out of our STAT 35800 (Stat
 1. `R/00_fetch_new_data.R` pulls new rodent requests from the Data Portal API and appends them to `data/requests.rds`. It re-pulls the last 90 days each time so recently closed requests get their updated status.
 2. `R/08_ward_crosswalk.R` assigns every request to the 2023 ward map from its coordinates (about 16% of pre-redistricting requests carry a different ward in the city's own field) and allocates census-tract population and social vulnerability to wards by land area.
 3. `R/09_ward_forecast.R` fits a negative binomial mixed-effects model (seasonal month effects, a citywide trend, and a level and trend for each ward, with population as an offset), backtests it on the most recent 12 months, and produces 12-month forecasts.
-4. `dashboard/index.qmd` renders the dashboard with Quarto.
-5. `.github/workflows/update-dashboard.yml` runs all of the above monthly with GitHub Actions, commits the updated data, and publishes to GitHub Pages.
+4. `R/10_tract_panel.R` and `R/14_tract_forecast.R` build the census-tract panel and fit a tract model (a level and trend per tract plus a monthly shock shared within each community area) for the Tracts tab. `R/15_trends.R` builds the year-over-year tables.
+5. `dashboard/index.qmd` renders the dashboard with Quarto.
+6. `.github/workflows/update-dashboard.yml` runs all of the above monthly with GitHub Actions, commits the updated data, and publishes to GitHub Pages.
 
 ## The original analysis
 
@@ -52,7 +55,8 @@ Scripts `R/01` through `R/07` reproduce that analysis (`run_all.R` runs them in 
 ## Repository layout
 
 ```
-R/                 analysis (01-07) and dashboard pipeline (00, 08, 09) scripts
+R/                 analysis (01-07), dashboard pipeline (00, 08-10, 14, 15), and
+                   experimental tract backtests (11-13; see TRACT_RESULTS.md)
 dashboard/         Quarto dashboard source
 data-raw/          original inputs, never modified by code
 data/requests.rds  running request file, updated monthly by the workflow
@@ -67,7 +71,7 @@ Requires R 4.3 or later, [Quarto](https://quarto.org), and these packages:
 
 ```r
 install.packages(c("tidyverse", "lubridate", "sf", "glmmTMB", "lme4", "httr2", "here",
-                   "leaflet", "plotly", "DT", "htmlwidgets", "hexbin", "patchwork"))
+                   "leaflet", "plotly", "DT", "htmlwidgets", "hexbin", "patchwork", "spdep"))
 ```
 
 Open `STAT35800.Rproj`, then run `source("run_dashboard.R")`. Set `Sys.setenv(SKIP_FETCH = "1")` first to rebuild from existing data without calling the API. The dashboard is written to `dashboard/_site/index.html`.

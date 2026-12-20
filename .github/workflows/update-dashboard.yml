@@ -33,6 +33,7 @@ jobs:
             any::tidyverse
             any::lubridate
             any::sf
+            any::spdep
             any::glmmTMB
             any::lme4
             any::MASS
