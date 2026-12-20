@@ -168,8 +168,25 @@ cat("Citywide next-12-month forecast:", scales::comma(round(sum(city_fc$mean))),
 print(ward_summary %>% filter(ward %in% c(2, 43)) %>%
         select(ward, last12, next12, rate_last12, trend_pct_yr, trend_rank, median_days_to_close))
 
-# ---- Hotspot grid: ~300 m cells, last 12 months vs. the 12 months before -------
-DLAT <- 0.0027; DLON <- 0.0036        # about 300 m x 300 m in Chicago
+# ---- Hotspot grid: ~1,000 ft cells, last 12 months vs. the 12 months before ----
+DLAT <- 0.0027; DLON <- 0.0036        # about 985 ft x 980 ft (~300 m) in Chicago,
+# roughly 1.5 city blocks on a side
+# Community-area names from the city's tract file (number -> name)
+ca_names <- read_csv(here("data-raw", "Boundaries_-_Census_Tracts_-_2020_20261207.csv"),
+                     col_select = c(COMMAREA, COMMUNITY_AREA), show_col_types = FALSE) %>%
+  filter(!is.na(COMMAREA)) %>%
+  distinct(COMMAREA, .keep_all = TRUE) %>%
+  transmute(ca_name = str_to_title(COMMUNITY_AREA), COMMUNITY_AREA = as.numeric(COMMAREA))
+
+# Label each cell with the ward and community area holding most of its requests
+cell_labels <- req %>%
+  mutate(gy = floor(LATITUDE / DLAT), gx = floor(LONGITUDE / DLON)) %>%
+  group_by(gx, gy) %>%
+  summarise(ward_cell = as.integer(names(which.max(table(ward)))),
+            ca_cell   = suppressWarnings(as.numeric(names(which.max(table(COMMUNITY_AREA))))),
+            .groups = "drop") %>%
+  left_join(ca_names, by = c("ca_cell" = "COMMUNITY_AREA"))
+
 grid <- req %>%
   mutate(month_start = floor_date(as.Date(CREATED_DATE_PARSED), "month"),
          window = case_when(month_start >  last_month %m-% months(12) &
@@ -181,6 +198,7 @@ grid <- req %>%
   count(gx, gy, window) %>%
   pivot_wider(names_from = window, values_from = n, values_fill = 0) %>%
   mutate(lat1 = gy * DLAT, lat2 = lat1 + DLAT, lng1 = gx * DLON, lng2 = lng1 + DLON,
-         change = last12 - prev12)
+         change = last12 - prev12) %>%
+  left_join(cell_labels, by = c("gx", "gy"))
 saveRDS(grid, here("data", "hotspot_grid.rds"))
 cat("Hotspot grid cells:", nrow(grid), "\n")

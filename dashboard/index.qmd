@@ -211,7 +211,7 @@ htmltools::HTML(sprintf(
 ## Row
 
 ```{r}
-#| title: "Where requests rose or fell: last 12 months vs. the 12 months before (cells about 300 m across)"
+#| title: "Where requests rose or fell: last 12 months vs. the 12 months before (squares about 1,000 ft, or 1.5 city blocks, on a side)"
 g <- grid %>% filter(last12 + prev12 >= 5)
 lim_g <- quantile(abs(g$change), 0.98)
 pal_g <- colorNumeric(c(DEEP, "#F7F7F7", RED), c(-lim_g, lim_g))
@@ -220,7 +220,11 @@ leaflet() %>%
   addProviderTiles(providers$Esri.WorldGrayCanvas) %>%
   addRectangles(lng1 = g$lng1, lat1 = g$lat1, lng2 = g$lng2, lat2 = g$lat2,
                 fillColor = g$col, fillOpacity = 0.75, stroke = FALSE,
-                label = sprintf("Last 12 months: %d, prior 12: %d (%+d)", g$last12, g$prev12, g$change)) %>%
+                label = lapply(sprintf(
+                  "<b>%s</b><br>Ward %s<br>Last 12 months: %d requests<br>Prior 12 months: %d (%+d)",
+                  coalesce(g$ca_name, "Community area unknown"),
+                  ifelse(is.na(g$ward_cell), "unknown", g$ward_cell),
+                  g$last12, g$prev12, g$change), htmltools::HTML)) %>%
   addPolygons(data = wards, fill = FALSE, color = INK, weight = 1, opacity = 0.6,
               label = ~paste("Ward", ward)) %>%
   addLegend("bottomright", opacity = 0.9, pal = pal_g, values = c(-lim_g, lim_g),
