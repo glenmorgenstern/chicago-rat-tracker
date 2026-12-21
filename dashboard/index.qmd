@@ -469,7 +469,7 @@ trend_table <- function(df, id_cols, search_hint) {
 }
 ```
 
-## Row {height=15%}
+## Row {height=20%}
 
 ```{r}
 #| title: "How to read these tables"
@@ -478,7 +478,7 @@ htmltools::HTML(sprintf(
   p12, p3, RED_TXT))
 ```
 
-## Row {.tabset height=86%}
+## Row {.tabset height=80%}
 
 ```{r}
 #| title: "By ward"
