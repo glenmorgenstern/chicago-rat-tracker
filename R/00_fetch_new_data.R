@@ -40,7 +40,8 @@ cat("Existing requests:", nrow(old), "| latest:", format(max(old$CREATED_DATE_PA
 
 # ---- Query -------------------------------------------------------------------
 fields <- c("sr_number", "sr_type", "status", "origin", "created_date", "closed_date",
-            "duplicate", "community_area", "ward", "zip_code", "latitude", "longitude")
+            "duplicate", "community_area", "ward", "zip_code", "latitude", "longitude",
+            "street_address")
 where <- sprintf(paste0("upper(sr_type) like '%%RODENT%%' AND ",
                         "(duplicate IS NULL OR duplicate = false) AND ",
                         "created_date >= '%sT00:00:00'"), format(since))
@@ -90,7 +91,8 @@ clean_api <- function(x) {
       WARD                = as.numeric(ward),
       ZIP_CODE            = as.numeric(zip_code),
       LATITUDE            = as.numeric(latitude),
-      LONGITUDE           = as.numeric(longitude)
+      LONGITUDE           = as.numeric(longitude),
+      STREET_ADDRESS      = street_address
     ) %>%
     filter(!is.na(CREATED_DATE_PARSED)) %>%
     distinct(SR_NUMBER, .keep_all = TRUE)

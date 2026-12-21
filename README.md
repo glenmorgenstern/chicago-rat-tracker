@@ -8,14 +8,11 @@ Built by Glen Morgenstern and Lienne Childs, growing out of our STAT 35800 (Stat
 
 ## What's on the dashboard
 
-- **Address lookup and ward reports:** type a Chicago address on the Summary page to see its ward, community area, census tract, and nearby requests, with a link to a printable one-page report for that ward (`ward-reports/ward-<n>.html`).
-- **Summary:** key insights for the month, generated automatically from the dashboard's numbers (written by Claude if an API key is configured, otherwise from a template).
-- **Wards:** map of forecast and recent request rates per 1,000 residents, modeled trend, and median days to close, with a sortable table of all 50 wards.
-- **Forecasts:** monthly history and 12-month forecast with an 80% range for any ward and citywide, plus a backtest of forecast accuracy.
-- **Hotspots:** squares about 1,000 ft on a side showing where requests rose or fell versus the previous year.
-- **Tracts:** forecasts for 786 census tracts, a tract leaderboard of the biggest year-over-year changes, and a ward leaderboard counting tracts with more requests than a year ago.
-- **Trends:** year-over-year tables by ward and community area for the last 12 and last 3 months.
-- **About:** methods and caveats in plain language.
+- **Overview:** key insights for the month, address lookup, and the citywide 12-month forecast.
+- **Map:** one map with layers for wards (requests, forecast, getting worse fastest, days to close), census tracts (change vs. last year, forecast), block-level hotspots, and chronic locations.
+- **Wards:** the 12-month forecast for any ward, a table of all 50 wards, and links to printable one-page ward reports (`ward-reports/ward-<n>.html`) with each ward's open backlog and chronic locations.
+- **Trends:** year-over-year tables by ward, community area, and census tract, and wards ranked by rising tracts.
+- **About** (the info button): methods and caveats in plain language.
 
 **These are requests, not rats.** A ward can have more requests because residents report more often, not only because it has more rats. Use the figures alongside inspection data and crew knowledge.
 
@@ -81,6 +78,8 @@ Open `STAT35800.Rproj`, then run `source("run_dashboard.R")`. Set `Sys.setenv(SK
 Pull before you start working: the workflow commits new data every month.
 
 ## Maintenance
+
+- **Street addresses (one time):** run `source("R/00b_backfill_addresses.R")` once, then commit `data/requests.rds`, so chronic locations are labeled with addresses. New requests get addresses automatically.
 
 - **If a monthly run fails,** the previous dashboard stays online. Open the failed run on the Actions tab and click "Re-run jobs"; if it fails again, the log shows the error.
 - **AI summary (optional):** add an Anthropic API key as the repository secret `ANTHROPIC_API_KEY`. Each month `R/16_insights.R` sends Claude only the computed facts, checks every number in the reply against them, and falls back to the template summary if anything doesn't match or the call fails. Cost is about a cent a month.

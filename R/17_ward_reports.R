@@ -28,6 +28,9 @@ wca    <- readRDS(here("data", "ward_ca.rds"))
 wshp   <- readRDS(here("data", "ward_shapes.rds"))
 tshp   <- readRDS(here("data", "tract_shapes.rds"))
 req    <- readRDS(here("data", "requests_ward.rds"))
+blog   <- readRDS(here("data", "backlog_ward.rds"))     # from 18
+chron  <- readRDS(here("data", "chronic.rds"))          # from 18
+blog_asof <- attr(blog, "as_of")
 
 INK <- "#1B2A3A"; BLUE <- "#41B6E6"; DEEP <- "#1F6F94"; RED <- "#E4002B"; RED_TXT <- "#C8102E"
 SITE <- "https://glenmorgenstern.github.io/chicago-rat-tracker/"
@@ -72,6 +75,7 @@ h2 { font-size: 13px; text-transform: none; margin: 4px 0 6px; font-weight: 700;
 img { width: 100%; display: block; }
 table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
 th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--rule); }
+a { color: #1F6F94; }
 th { font-weight: 700; } td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 .fine { font-size: 10.5px; color: var(--muted); line-height: 1.45; margin-top: 12px; }
 .toolbar { width: 8.5in; margin: 16px auto 0; display: flex; gap: 10px; }
@@ -113,12 +117,19 @@ for (w in 1:50) {
                          name = "Change in\nrequests") +
     theme_void(base_size = 8) + theme(legend.position = "right")
 
-  top <- wt %>% arrange(desc(change)) %>% slice_head(n = 6)
+  top <- wt %>% arrange(desc(change)) %>% slice_head(n = 5)
   rows <- paste0(sprintf(
     '<tr><td>%s</td><td>%s</td><td class="n">%s</td><td class="n">%s</td><td class="n %s">%+d</td></tr>',
     top$tract_no, htmlEscape(top$ca_name), fmt(top$prev12), fmt(top$last12),
     ifelse(top$change > 0, "up", ""), top$change), collapse = "")
 
+  ch <- chron %>% filter(ward == w) %>% slice_head(n = 5)
+  ch_rows <- if (nrow(ch) == 0) '<tr><td colspan="3">No location had requests in 12 or more of the last 24 months.</td></tr>' else
+    paste0(sprintf('<tr><td><a href="%s">%s</a></td><td class="n">%d of 24</td><td class="n">%d</td></tr>',
+                   ch$map_url,
+                   ifelse(is.na(ch$address), sprintf("Near %.4f, %.4f", ch$lat, ch$lon), htmlEscape(ch$address)),
+                   ch$months_with_requests, ch$requests), collapse = "")
+  n_chronic <- sum(chron$ward == w)
   cls <- function(x) if (isTRUE(x > 0)) "up" else ""
   stat <- function(v, l, cl = "") sprintf('<div class="stat"><div class="v %s">%s</div><div class="l">%s</div></div>', cl, v, l)
   stats <- paste0(
@@ -134,8 +145,9 @@ for (w in 1:50) {
     stat(sprintf("%.1f", s$median_days_to_close), sprintf("median days to close a request<br>typical ward: %.1f", typical_days)),
     stat(sprintf("%.0f%%", s$pct_closed_7d), "of completed requests closed within 7 days (the city's target)"),
     stat(sprintf("%d of %d", sum(wt$increasing), nrow(wt)), "census tracts with more requests than a year earlier"),
-    stat(sprintf("%+.1f%%", s$trend_pct_yr), sprintf("modeled long-run trend per year<br>rank %d of 50 (1 = fastest rising)", as.integer(s$trend_rank)),
-         cls(s$trend_pct_yr))
+    { b <- blog %>% filter(ward == w)
+      stat(fmt(b$open), sprintf("requests still open as of %s<br>%d open longer than 14 days",
+                                format(blog_asof, "%b %d"), b$over_14)) }
   )
 
   html <- sprintf('<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -152,15 +164,21 @@ for (w in 1:50) {
 <div><h2>Monthly requests, with 12-month forecast (dotted) and 80%% range</h2><img alt="Monthly rodent requests in Ward %d since January 2022 with a 12-month forecast" src="%s"></div>
 <div><h2>Census tracts: change vs. prior 12 months</h2><img alt="Map of census tracts in Ward %d shaded by change in requests" src="%s"></div>
 </section>
-<section><h2>Tracts with the biggest increases</h2>
+<section class="row" style="grid-template-columns:1fr 1fr">
+<div><h2>Tracts with the biggest increases</h2>
 <table><thead><tr><th>Tract</th><th>Community area</th><th class="n">Prior 12 mo</th><th class="n">Last 12 mo</th><th class="n">Change</th></tr></thead>
-<tbody>%s</tbody></table></section>
+<tbody>%s</tbody></table></div>
+<div><h2>Chronic locations: %d in this ward</h2>
+<table><thead><tr><th>Location (opens map)</th><th class="n">Months with requests</th><th class="n">Requests</th></tr></thead>
+<tbody>%s</tbody></table>
+<p class="fine" style="margin-top:4px">Areas about 330 ft across with requests in at least 12 of the last 24 months: candidates for a root-cause visit (carts, alley conditions, vacant lots, sewers), not just more bait.</p></div>
+</section>
 <p class="fine">These are 311 rodent baiting and rat complaint requests, not counts of rats: areas where residents report more often show more requests.
 Requests are assigned to the 2023 ward map from their coordinates. Tracts are shown in the ward that holds most of their requests.
 Forecast ranges show likely values but are not guarantees. Full methods: %s (About tab). Built by Glen Morgenstern and Lienne Childs.</p>
 </main></body></html>',
     w, mon(lm), report_css, w, htmlEscape(areas), mon(lm), SITE, stats,
-    w, png64(p1, 4.6, 2.5), w, png64(p2, 3.2, 2.8), rows, SITE)
+    w, png64(p1, 4.6, 2.5), w, png64(p2, 3.2, 2.8), rows, n_chronic, ch_rows, SITE)
   writeLines(html, file.path(out_dir, sprintf("ward-%d.html", w)))
 }
 cat("Wrote 50 ward reports to dashboard/ward-reports/\n")
