@@ -63,3 +63,11 @@ table.dataTable { font-size: 0.85rem; }
   #rt-q { font-size: 16px; }            /* stops iOS zooming into the search box */
   .stat { font-size: 1.45rem; }
 }
+
+@media (max-width: 767.98px) {
+  /* map popups: narrower and smaller text so they fit beside the controls */
+  .leaflet-popup-content { width: 200px !important; font-size: 12px; line-height: 1.35; margin: 8px 10px; }
+  .leaflet-popup-content-wrapper { border-radius: 6px; }
+}
+.rt-mobile-only { display: none; }
+@media (max-width: 767.98px) { .rt-mobile-only { display: block; } }

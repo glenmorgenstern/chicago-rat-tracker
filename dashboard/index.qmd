@@ -323,11 +323,14 @@ L <- c(w_last = "Wards: requests, last 12 months",
        t_fc   = "Tracts: forecast, next 12 months",
        g_ch   = "Blocks: change vs. last year",
        t_sv   = "Tracts: proactive survey priority")
+# popups pan into view clear of the zoom and layer controls (top left)
+popopt <- popupOptions(autoPanPaddingTopLeft = c(60, 110), autoPanPaddingBottomRight = c(24, 24))
 wlayer <- function(m, var, pal, grp) addPolygons(m, data = map_df, fillColor = pal(map_df[[var]]),
-  fillOpacity = 0.85, color = "#FFFFFF", weight = 1, group = grp, popup = wpop,
+  fillOpacity = 0.85, color = "#FFFFFF", weight = 1, group = grp, popup = wpop, popupOptions = popopt,
   label = ~paste("Ward", ward), highlightOptions = highlightOptions(weight = 3, color = RED, bringToFront = TRUE))
 tlayer <- function(m, fill, grp) addPolygons(m, data = tmap, fillColor = fill, fillOpacity = 0.85,
-  color = "#FFFFFF", weight = 0.5, group = grp, popup = tpop, label = ~paste("Tract", tract_no),
+  color = "#FFFFFF", weight = 0.5, group = grp, popup = tpop, popupOptions = popopt,
+  label = ~paste("Tract", tract_no),
   highlightOptions = highlightOptions(weight = 2, color = INK, bringToFront = TRUE))
 lg <- function(m, pal, vals, title, key) addLegend(m, "bottomright", opacity = 0.9, pal = pal,
   values = vals, title = title, className = paste("info legend", key))
@@ -353,7 +356,8 @@ leaflet(options = leafletOptions(minZoom = 9, zoomSnap = 0.25, zoomDelta = 0.5))
   addPolygons(data = wards, fill = FALSE, color = INK, weight = 1.2, opacity = 0.7,
               group = "Ward outlines") %>%
   addCircleMarkers(lng = chronic$lon, lat = chronic$lat, radius = 3.5, weight = 1.5, color = INK,
-                   fillColor = RED, fillOpacity = 0.9, popup = ch_pop, group = "Chronic locations") %>%
+                   fillColor = RED, fillOpacity = 0.9, popup = ch_pop, popupOptions = popopt,
+                   group = "Chronic locations") %>%
   lg(pw$last, map_df$rate_last12, "Requests per 1,000<br>residents, last 12 months", "w_last") %>%
   lg(pw$fc, map_df$rate_next12, "Forecast requests per 1,000<br>residents, next 12 months", "w_fc") %>%
   lg(pw$tr, c(-lim_t, lim_t), "Long-run change<br>(% per year)", "w_tr") %>%
@@ -372,14 +376,17 @@ leaflet(options = leafletOptions(minZoom = 9, zoomSnap = 0.25, zoomDelta = 0.5))
     function(el, x, data) {
       // Show only the legend for the selected layer. The map can start in a
       // hidden tab, so re-apply whenever leaflet redraws its controls.
-      var map = this, current = data.first, fitted = false;
+      var map = this, current = data.first, fitted = false, popupOpen = false;
+      var phone = window.matchMedia('(max-width: 767.98px)').matches;
       function sync() {
         // fit Chicago once the map has a real size (it may start in a hidden tab)
         if (!fitted && el.clientWidth > 0 && el.clientHeight > 0) {
           map.invalidateSize(); map.fitBounds([[41.645, -87.94], [42.023, -87.524]]); fitted = true;
         }
         el.querySelectorAll('.legend').forEach(function(lg) {
-          lg.style.display = lg.classList.contains(data.keys[current]) ? '' : 'none';
+          // on phones, hide every legend while a popup is open so the popup has room
+          lg.style.display = (phone && popupOpen) ? 'none' :
+                             (lg.classList.contains(data.keys[current]) ? '' : 'none');
         });
       }
       map.on('baselayerchange', function(e) { current = e.name; sync(); });
@@ -400,7 +407,9 @@ leaflet(options = leafletOptions(minZoom = 9, zoomSnap = 0.25, zoomDelta = 0.5))
         btn.setAttribute('aria-label', 'Choose map layer');
         // tap the button to open; picking a layer or tapping the map closes it
         btn.addEventListener('click', function(ev) { ev.preventDefault(); lc.expand(); });
-        map.on('click', function() { lc.collapse(); });
+        map.on('click popupopen', function() { lc.collapse(); });
+        map.on('popupopen', function() { popupOpen = true; sync(); });
+        map.on('popupclose', function() { popupOpen = false; sync(); });
         ctl.addEventListener('change', function() { setTimeout(function() { lc.collapse(); }, 250); });
       }
       map.on('resize', mobileSetup);
@@ -437,7 +446,27 @@ buttons <- lapply(1:50, function(w) list(
   method = "restyle",
   label = sprintf("Ward %d (%s)", w, ca_lists$ca_short[ca_lists$ward == w]),
   args = list("visible", as.list(rep(1:50 == w, each = 3)))))
-p %>% layout(
+p$elementId <- "rt-ward-plot"
+ward_opts <- paste0(sprintf('<option value="%d"%s>Ward %d (%s)</option>', 1:50,
+                            ifelse(1:50 == default_ward, " selected", ""), 1:50,
+                            htmltools::htmlEscape(ca_lists$ca_short[match(1:50, ca_lists$ward)])),
+                    collapse = "")
+picker <- htmltools::HTML(sprintf(
+  '<div class="rt-mobile-only" style="margin-bottom:6px">
+     <label for="rt-ward-select" class="stat-note" style="display:block;margin-bottom:2px">Ward</label>
+     <select id="rt-ward-select" style="width:100%%;padding:8px;font-size:16px;border:1px solid #B8C2CC;border-radius:4px">%s</select>
+   </div>
+   <script>
+   document.addEventListener("DOMContentLoaded", function () {
+     var sel = document.getElementById("rt-ward-select");
+     sel.addEventListener("change", function () {
+       var el = document.getElementById("rt-ward-plot"), w = parseInt(sel.value, 10), vis = [];
+       for (var k = 1; k <= 50; k++) vis.push(k === w, k === w, k === w);   // 3 traces per ward
+       Plotly.restyle(el, {visible: vis});
+     });
+   });
+   </script>', ward_opts))
+pw <- p %>% layout(
   updatemenus = list(list(buttons = buttons, active = default_ward - 1,
                           x = 0, xanchor = "left", y = 1.15, yanchor = "top")),
   xaxis = list(title = ""), yaxis = list(title = "Requests per month", rangemode = "tozero"),
@@ -450,10 +479,12 @@ p %>% layout(
       if (window.matchMedia('(max-width: 767.98px)').matches) {
         var upd = {'legend.orientation': 'h', 'legend.x': 0, 'legend.y': -0.18,
                    'legend.yanchor': 'top', 'margin.t': 50, 'margin.l': 45, 'margin.r': 10};
-        if (el.layout.updatemenus) { upd['updatemenus[0].y'] = 1.13; upd['updatemenus[0].x'] = 0; }
+        // phones use the native ward picker above the chart instead of plotly's menu
+        if (el.layout.updatemenus) { upd['updatemenus[0].visible'] = false; upd['margin.t'] = 20; }
         Plotly.relayout(el, upd);
       }
     }")
+htmltools::tagList(picker, pw)
 ```
 
 ## Row {.tabset height=55%}
