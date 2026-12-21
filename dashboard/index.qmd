@@ -103,7 +103,7 @@ htmltools::HTML(paste0(
   '</p></div>'))
 ```
 
-### Column {width=36%}
+### Column {width=36% .rt-lookup-col}
 
 ```{r}
 #| title: "Look up an address, and where to look next"
@@ -231,7 +231,17 @@ plot_ly() %>%
             text = ~hover_fc(month_start, mean, lo80, hi80), hoverinfo = "text") %>%
   layout(xaxis = list(title = ""), yaxis = list(title = "Requests per month"),
          legend = list(orientation = "h"),
-         font = list(family = "Public Sans, sans-serif", color = INK))
+         font = list(family = "Public Sans, sans-serif", color = INK)) %>%
+  htmlwidgets::onRender("
+    function(el) {
+      // phones only: legend below the chart, dropdown on its own line
+      if (window.matchMedia('(max-width: 767.98px)').matches) {
+        var upd = {'legend.orientation': 'h', 'legend.x': 0, 'legend.y': -0.18,
+                   'legend.yanchor': 'top', 'margin.t': 50, 'margin.l': 45, 'margin.r': 10};
+        if (el.layout.updatemenus) { upd['updatemenus[0].y'] = 1.13; upd['updatemenus[0].x'] = 0; }
+        Plotly.relayout(el, upd);
+      }
+    }")
 ```
 
 ### Column {width=36%}
@@ -376,6 +386,26 @@ leaflet(options = leafletOptions(minZoom = 9, zoomSnap = 0.25, zoomDelta = 0.5))
       map.on('resize', sync);
       new MutationObserver(sync).observe(el, {childList: true, subtree: true});
       sync();
+      // phones only: collapse the layer list behind its button; tap to open or close.
+      // Done lazily: the control may not exist yet when this first runs.
+      var mobileDone = false;
+      function mobileSetup() {
+        if (mobileDone || !window.matchMedia('(max-width: 767.98px)').matches) return;
+        var lc = map.currentLayersControl, ctl = el.querySelector('.leaflet-control-layers');
+        if (!lc || !ctl) return;
+        mobileDone = true;
+        lc.options.collapsed = true;   // stops Leaflet re-expanding it on zoom/resize
+        lc.collapse();
+        var btn = ctl.querySelector('.leaflet-control-layers-toggle');
+        btn.setAttribute('aria-label', 'Choose map layer');
+        // tap the button to open; picking a layer or tapping the map closes it
+        btn.addEventListener('click', function(ev) { ev.preventDefault(); lc.expand(); });
+        map.on('click', function() { lc.collapse(); });
+        ctl.addEventListener('change', function() { setTimeout(function() { lc.collapse(); }, 250); });
+      }
+      map.on('resize', mobileSetup);
+      new MutationObserver(mobileSetup).observe(el, {childList: true, subtree: true});
+      setTimeout(mobileSetup, 0); setTimeout(mobileSetup, 1000);
     }", data = list(first = L[[1]], keys = setNames(as.list(names(L)), unname(L))))
 ```
 
@@ -413,7 +443,17 @@ p %>% layout(
   xaxis = list(title = ""), yaxis = list(title = "Requests per month", rangemode = "tozero"),
   legend = list(orientation = "h", x = 0.35, y = 1.12),
   font = list(family = "Public Sans, sans-serif", color = INK),
-  margin = list(t = 60))
+  margin = list(t = 60)) %>%
+  htmlwidgets::onRender("
+    function(el) {
+      // phones only: legend below the chart, dropdown on its own line
+      if (window.matchMedia('(max-width: 767.98px)').matches) {
+        var upd = {'legend.orientation': 'h', 'legend.x': 0, 'legend.y': -0.18,
+                   'legend.yanchor': 'top', 'margin.t': 50, 'margin.l': 45, 'margin.r': 10};
+        if (el.layout.updatemenus) { upd['updatemenus[0].y'] = 1.13; upd['updatemenus[0].x'] = 0; }
+        Plotly.relayout(el, upd);
+      }
+    }")
 ```
 
 ## Row {.tabset height=55%}

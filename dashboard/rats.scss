@@ -43,3 +43,23 @@ a:focus-visible, button:focus-visible, select:focus-visible {
 .glance { display: block; overflow-y: auto; }
 .glance .stat, .glance p { flex-shrink: 0; }
 table.dataTable { font-size: 0.85rem; }
+
+/* ---------- Phones only (desktop layout is untouched) ---------- */
+@media (max-width: 767.98px) {
+  /* Overview: show the address lookup before the long insights list */
+  .rt-lookup-col { order: -1; }
+  /* Map: taller, smaller legends and controls so the map stays visible */
+  .leaflet.html-widget { height: 72vh !important; min-height: 420px; }
+  .leaflet .info.legend { transform: scale(0.72); transform-origin: bottom right; }
+  .leaflet-control-layers-expanded { font-size: 12px; max-height: 55vh; overflow-y: auto; }
+  .leaflet-control-layers-toggle { width: 40px; height: 40px; }
+  /* Charts: hide the plotly toolbar, which covers the chart on small screens */
+  .modebar-container { display: none !important; }
+  /* Tables: hint that wide tables scroll sideways; bigger tap targets */
+  .dataTables_wrapper::before { content: "Swipe the table sideways to see more columns."; display: block;
+    font-size: 0.8rem; color: #51606F; margin-bottom: 4px; }
+  .dataTables_filter input { width: 100% !important; margin-left: 0 !important; font-size: 16px; }
+  .dataTables_paginate .paginate_button { padding: 6px 10px !important; }
+  #rt-q { font-size: 16px; }            /* stops iOS zooming into the search box */
+  .stat { font-size: 1.45rem; }
+}

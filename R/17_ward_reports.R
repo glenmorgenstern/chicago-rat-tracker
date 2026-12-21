@@ -84,6 +84,15 @@ th { font-weight: 700; } td.n, th.n { text-align: right; font-variant-numeric: t
   border-radius: 4px; background: #fff; color: var(--ink); text-decoration: none; cursor: pointer; }
 .toolbar button { background: #1F6F94; color: #fff; border-color: #1F6F94; }
 a:focus-visible, button:focus-visible { outline: 3px solid #E4002B; outline-offset: 2px; }
+@media screen and (max-width: 700px) {   /* phones: single column; print is unchanged */
+  .toolbar { width: auto; padding: 0 12px; flex-wrap: wrap; }
+  .page { width: auto; min-height: auto; margin: 12px 0; padding: 16px; }
+  header { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .brand { text-align: left; }
+  .stats { grid-template-columns: 1fr 1fr; }
+  .row { grid-template-columns: 1fr !important; }
+  table { font-size: 12.5px; }
+}
 @media print { body { background: #fff; } .toolbar { display: none; }
   .page { margin: 0; box-shadow: none; width: auto; min-height: auto; padding: 0.3in 0.35in; zoom: 0.92; }
   @page { size: letter; margin: 0.25in; } }
