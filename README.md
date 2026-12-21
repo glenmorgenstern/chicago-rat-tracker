@@ -9,8 +9,8 @@ Built by Glen Morgenstern and Lienne Childs, growing out of our STAT 35800 (Stat
 ## What's on the dashboard
 
 - **Overview:** key insights for the month, address lookup, and the citywide 12-month forecast.
-- **Map:** one map with layers for wards (requests, forecast, getting worse fastest, days to close), census tracts (change vs. last year, forecast), block-level hotspots, and chronic locations.
-- **Wards:** the 12-month forecast for any ward, a table of all 50 wards, and links to printable one-page ward reports (`ward-reports/ward-<n>.html`) with each ward's open backlog and chronic locations.
+- **Map:** one map with layers for wards (requests, forecast, getting worse fastest, days to close), census tracts (change vs. last year, forecast, survey priority), block-level hotspots, and chronic locations.
+- **Wards:** the 12-month forecast for any ward, a table of all 50 wards, a proactive survey list of census tracts to survey before complaints arrive (with reasons, survey stops, and a CSV download), and links to printable one-page ward reports (`ward-reports/ward-<n>.html`) with each ward's open backlog and chronic locations.
 - **Trends:** year-over-year tables by ward, community area, and census tract, and wards ranked by rising tracts.
 - **About** (the info button): methods and caveats in plain language.
 

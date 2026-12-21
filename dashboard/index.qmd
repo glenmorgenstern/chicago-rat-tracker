@@ -46,6 +46,8 @@ tr_ca    <- readRDS(here("data", "trends_ca.rds"))
 tr_per   <- readRDS(here("data", "trends_periods.rds"))
 RED_TXT  <- "#C8102E"
 chronic  <- readRDS(here("data", "chronic.rds"))
+survey   <- readRDS(here("data", "survey_list.rds"))
+sstops   <- readRDS(here("data", "survey_stops.rds"))
 hover_obs <- function(m, y) sprintf("%s<br>Observed: %s requests", format(m, "%b %Y"), fmt(y))
 hover_fc  <- function(m, y, lo, hi) sprintf("%s<br>Forecast: %s requests<br>80%% range: %s to %s",
                                             format(m, "%b %Y"), fmt(y), fmt(lo), fmt(hi))
@@ -283,10 +285,12 @@ pt <- list(ch = colorNumeric(div_pal, c(-lim_c, lim_c)), fc = colorNumeric(seq_p
 tpop <- with(tmap, sprintf(
   "<b>Tract %s</b><br><span style=\"color:#51606F\">%s, Ward %d%s</span><br>
    Last 12 months: %s requests<br>Prior 12 months: %s (%+d)<br>
-   <b>Forecast, next 12 months: %s</b> (80%% range %s to %s)%s",
+   <b>Forecast, next 12 months: %s</b> (80%% range %s to %s)%s%s",
   tract_no, ca_name, ward, ifelse(other_wards == "", "", paste0(" (also Ward ", other_wards, ")")),
   fmt(last12), fmt(prev12), change, fmt(next12), fmt(next12_lo), fmt(next12_hi),
-  ifelse(low_pop, "<br><i>Few residents: per-person rates are unreliable here.</i>", "")))
+  ifelse(low_pop, "<br><i>Few residents: per-person rates are unreliable here.</i>", ""),
+  { sv <- survey[match(TRACT_FULL, survey$TRACT_FULL), ]
+    ifelse(is.na(sv$priority), "", sprintf("<br><b style=\"color:#C8102E\">%s:</b> %s", sv$priority, sv$reasons)) }))
 
 # Block-level hotspot squares
 g <- grid %>% filter(last12 + prev12 >= 5)
@@ -307,7 +311,8 @@ L <- c(w_last = "Wards: requests, last 12 months",
        w_days = "Wards: days to close",
        t_ch   = "Tracts: change vs. last year",
        t_fc   = "Tracts: forecast, next 12 months",
-       g_ch   = "Blocks: change vs. last year")
+       g_ch   = "Blocks: change vs. last year",
+       t_sv   = "Tracts: proactive survey priority")
 wlayer <- function(m, var, pal, grp) addPolygons(m, data = map_df, fillColor = pal(map_df[[var]]),
   fillOpacity = 0.85, color = "#FFFFFF", weight = 1, group = grp, popup = wpop,
   label = ~paste("Ward", ward), highlightOptions = highlightOptions(weight = 3, color = RED, bringToFront = TRUE))
@@ -325,6 +330,9 @@ leaflet(options = leafletOptions(minZoom = 9, zoomSnap = 0.25, zoomDelta = 0.5))
   wlayer("median_days_to_close", pw$days, L[["w_days"]]) %>%
   tlayer(pt$ch(clamp(tmap$change, -lim_c, lim_c)), L[["t_ch"]]) %>%
   tlayer(pt$fc(clamp(tmap$rate_next12, rq[1], rq[2])), L[["t_fc"]]) %>%
+  tlayer(unname(coalesce(c("Survey first" = RED, "Survey next" = "#F4A3AE")[as.character(
+           survey$priority[match(tmap$TRACT_FULL, survey$TRACT_FULL)])], "#EEF1F4")),
+         L[["t_sv"]]) %>%
   addRectangles(lng1 = g$lng1, lat1 = g$lat1, lng2 = g$lng2, lat2 = g$lat2, group = L[["g_ch"]],
                 fillColor = pg(clamp(g$change, -lim_g, lim_g)), fillOpacity = 0.75, stroke = FALSE,
                 label = lapply(sprintf(
@@ -343,6 +351,9 @@ leaflet(options = leafletOptions(minZoom = 9, zoomSnap = 0.25, zoomDelta = 0.5))
   lg(pt$ch, c(-lim_c, lim_c), "Change in requests<br>vs. prior 12 months", "t_ch") %>%
   lg(pt$fc, rq, "Forecast requests per 1,000<br>residents, next 12 months", "t_fc") %>%
   lg(pg, c(-lim_g, lim_g), "Change in requests<br>(squares ~1,000 ft)", "g_ch") %>%
+  addLegend("bottomright", opacity = 0.9, colors = c(RED, "#F4A3AE", "#EEF1F4"),
+            labels = c("Survey first", "Survey next", "Not listed"),
+            title = "Proactive survey<br>priority", className = "info legend t_sv") %>%
   addLayersControl(baseGroups = unname(L), overlayGroups = c("Ward outlines", "Chronic locations"),
                    position = "topleft", options = layersControlOptions(collapsed = FALSE)) %>%
   hideGroup(unname(L[-1])) %>% hideGroup(c("Ward outlines", "Chronic locations")) %>%
@@ -370,7 +381,7 @@ leaflet(options = leafletOptions(minZoom = 9, zoomSnap = 0.25, zoomDelta = 0.5))
 
 # Wards
 
-## Row {height=55%}
+## Row {height=45%}
 
 ```{r}
 #| title: "Ward forecast: pick a ward (top left) to see its monthly requests and 12-month forecast with 80% range"
@@ -405,12 +416,10 @@ p %>% layout(
   margin = list(t = 60))
 ```
 
-## Row {height=45%}
-
-### Column {width=68%}
+## Row {.tabset height=55%}
 
 ```{r}
-#| title: "All wards: recent requests, forecasts, and one-page reports (Report column)"
+#| title: "All wards"
 summ %>%
   transmute(Ward = ward, Report = sprintf('<a href="ward-reports/ward-%d.html">Report</a>', ward),
             `Last 12 mo` = last12, `Forecast next 12 mo` = round(next12),
@@ -425,10 +434,31 @@ summ %>%
                            order = list(list(2, "desc"))))
 ```
 
-### Column {width=32%}
+```{r}
+#| title: "Proactive survey list"
+stops_txt <- sstops %>% group_by(TRACT_FULL) %>%
+  summarise(stops = { x <- head(stop, 3); paste0(paste(htmltools::htmlEscape(x), collapse = "<br>"),
+                       if (n() > 3) sprintf("<br><i>+%d more</i>", n() - 3) else "") }, .groups = "drop")
+htmltools::tagList(
+  htmltools::HTML('<p class="fine" style="max-width:none;margin:0 0 6px">Census tracts worth a crew survey before complaints arrive. A tract earns a point for each reason: high expected demand (12-month forecast in the top 20% of tracts), rising over the past year, forecast to rise, and containing a chronic location. 3 or 4 points = <b>Survey first</b>; 2 = <b>Survey next</b>. Survey stops are the tract\'s chronic locations. <a href="ward-reports/survey-list.csv" download>Download the full list (CSV)</a>.</p>'),
+  survey %>% left_join(stops_txt, by = "TRACT_FULL") %>%
+    transmute(Priority = as.character(priority), Ward = ward, Tract = tract_no,
+              `Community area` = ca_name, `Forecast next 12 mo` = round(next12),
+              `Last 12 mo` = last12, Why = reasons, `Survey stops` = coalesce(stops, ""),
+              p = as.integer(priority)) %>%
+    datatable(rownames = FALSE, class = "compact stripe", escape = c(-8),
+              options = list(pageLength = 6, dom = "ftip", scrollX = TRUE,
+                             language = list(search = "", searchPlaceholder = "Find a ward, tract, or neighborhood"),
+                             order = list(list(8, "asc"), list(4, "desc")),
+                             columnDefs = list(list(visible = FALSE, targets = 8),
+                                               list(width = "26%", targets = 6)))) %>%
+    formatStyle("Priority", fontWeight = styleEqual("Survey first", "bold"),
+                color = styleEqual(c("Survey first", "Survey next"), c(RED_TXT, INK)))
+)
+```
 
 ```{r}
-#| title: "How accurate are the forecasts?"
+#| title: "Forecast accuracy"
 htmltools::HTML(sprintf(
   '<div class="glance"><p class="lede">We refit the model without the most recent 12 months (%s) and forecast them.</p>
    <div class="stat">%.0f</div><p class="stat-note">average miss per ward per month, in requests (%.0f without ward effects)</p>

@@ -30,6 +30,7 @@ tshp   <- readRDS(here("data", "tract_shapes.rds"))
 req    <- readRDS(here("data", "requests_ward.rds"))
 blog   <- readRDS(here("data", "backlog_ward.rds"))     # from 18
 chron  <- readRDS(here("data", "chronic.rds"))          # from 18
+survey <- readRDS(here("data", "survey_list.rds"))      # from 19
 blog_asof <- attr(blog, "as_of")
 
 INK <- "#1B2A3A"; BLUE <- "#41B6E6"; DEEP <- "#1F6F94"; RED <- "#E4002B"; RED_TXT <- "#C8102E"
@@ -84,7 +85,7 @@ th { font-weight: 700; } td.n, th.n { text-align: right; font-variant-numeric: t
 .toolbar button { background: #1F6F94; color: #fff; border-color: #1F6F94; }
 a:focus-visible, button:focus-visible { outline: 3px solid #E4002B; outline-offset: 2px; }
 @media print { body { background: #fff; } .toolbar { display: none; }
-  .page { margin: 0; box-shadow: none; width: auto; min-height: auto; padding: 0.35in 0.4in; }
+  .page { margin: 0; box-shadow: none; width: auto; min-height: auto; padding: 0.3in 0.35in; zoom: 0.92; }
   @page { size: letter; margin: 0.25in; } }
 "
 
@@ -117,11 +118,13 @@ for (w in 1:50) {
                          name = "Change in\nrequests") +
     theme_void(base_size = 8) + theme(legend.position = "right")
 
-  top <- wt %>% arrange(desc(change)) %>% slice_head(n = 5)
-  rows <- paste0(sprintf(
-    '<tr><td>%s</td><td>%s</td><td class="n">%s</td><td class="n">%s</td><td class="n %s">%+d</td></tr>',
-    top$tract_no, htmlEscape(top$ca_name), fmt(top$prev12), fmt(top$last12),
-    ifelse(top$change > 0, "up", ""), top$change), collapse = "")
+  sv <- survey %>% filter(ward == w) %>% slice_head(n = 5)
+  n_sv_first <- sum(survey$ward == w & survey$priority == "Survey first")
+  rows <- if (nrow(sv) == 0) '<tr><td colspan="4">No tracts on the survey list.</td></tr>' else
+    paste0(sprintf('<tr><td>%s</td><td>%s</td><td class="%s">%s</td><td class="n">%s</td></tr>',
+                   sv$tract_no, htmlEscape(sv$ca_name),
+                   ifelse(sv$priority == "Survey first", "up", ""), sv$priority, fmt(sv$next12)),
+           collapse = "")
 
   ch <- chron %>% filter(ward == w) %>% slice_head(n = 5)
   ch_rows <- if (nrow(ch) == 0) '<tr><td colspan="3">No location had requests in 12 or more of the last 24 months.</td></tr>' else
@@ -165,20 +168,21 @@ for (w in 1:50) {
 <div><h2>Census tracts: change vs. prior 12 months</h2><img alt="Map of census tracts in Ward %d shaded by change in requests" src="%s"></div>
 </section>
 <section class="row" style="grid-template-columns:1fr 1fr">
-<div><h2>Tracts with the biggest increases</h2>
-<table><thead><tr><th>Tract</th><th>Community area</th><th class="n">Prior 12 mo</th><th class="n">Last 12 mo</th><th class="n">Change</th></tr></thead>
-<tbody>%s</tbody></table></div>
+<div><h2>Proactive survey list: %d tracts to survey first</h2>
+<table><thead><tr><th>Tract</th><th>Community area</th><th>Priority</th><th class="n">Forecast, next 12 mo</th></tr></thead>
+<tbody>%s</tbody></table>
+<p class="fine" style="margin-top:4px">Worth surveying before complaints arrive. Reasons and survey stops: dashboard, Wards tab.</p></div>
 <div><h2>Chronic locations: %d in this ward</h2>
 <table><thead><tr><th>Location (opens map)</th><th class="n">Months with requests</th><th class="n">Requests</th></tr></thead>
 <tbody>%s</tbody></table>
-<p class="fine" style="margin-top:4px">Areas about 330 ft across with requests in at least 12 of the last 24 months: candidates for a root-cause visit (carts, alley conditions, vacant lots, sewers), not just more bait.</p></div>
+<p class="fine" style="margin-top:4px">Spots ~330 ft across with requests in 12+ of the last 24 months: check carts, alleys, vacant lots, sewers.</p></div>
 </section>
 <p class="fine">These are 311 rodent baiting and rat complaint requests, not counts of rats: areas where residents report more often show more requests.
 Requests are assigned to the 2023 ward map from their coordinates. Tracts are shown in the ward that holds most of their requests.
 Forecast ranges show likely values but are not guarantees. Full methods: %s (About tab). Built by Glen Morgenstern and Lienne Childs.</p>
 </main></body></html>',
     w, mon(lm), report_css, w, htmlEscape(areas), mon(lm), SITE, stats,
-    w, png64(p1, 4.6, 2.5), w, png64(p2, 3.2, 2.8), rows, n_chronic, ch_rows, SITE)
+    w, png64(p1, 4.6, 2.2), w, png64(p2, 3.2, 2.45), n_sv_first, rows, n_chronic, ch_rows, SITE)
   writeLines(html, file.path(out_dir, sprintf("ward-%d.html", w)))
 }
 cat("Wrote 50 ward reports to dashboard/ward-reports/\n")
