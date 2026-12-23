@@ -8,11 +8,11 @@ site <- list(
   url = "https://glenmorgenstern.github.io/chicago-rat-tracker/",
 
   # Contact email shown on the About page and ward reports ("" to hide)
-  contact_email = "",
+  contact_email = "glenmorgenstern@gmail.com",
 
   # Google Search Console verification code: only the content="..." value of the
   # <meta name="google-site-verification"> tag that Search Console gives you ("" to skip)
-  google_site_verification = "",
+  google_site_verification = "XNETavxQ8O7L9ApJjTx0WMRTvdqQiXSusr1S049wVsM",
 
   # Optional visitor counts with GoatCounter (free, privacy-friendly): your
   # GoatCounter site code, e.g. "chicagorattracker" ("" to skip)
