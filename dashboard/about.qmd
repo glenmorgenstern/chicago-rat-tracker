@@ -3,6 +3,7 @@ title: "About the Chicago Rat Tracker"
 format:
   html:
     theme: [cosmo, rats.scss]
+    include-in-header: _header_about.html
     page-layout: article
 execute:
   echo: false
@@ -17,6 +18,9 @@ suppressPackageStartupMessages({ library(here) })
 here::i_am("dashboard/about.qmd")
 meta <- readRDS(here("data", "dashboard_meta.rds"))
 thru <- format(meta$last_month, "%B %Y")
+source(here("R", "site_config.R"))
+contact <- if (nzchar(site$contact_email))
+  sprintf(' Questions, corrections, or ideas: <a href="mailto:%s">%s</a>.', site$contact_email, site$contact_email) else ""
 htmltools::HTML(sprintf('
 <div class="lede">
 <p>The Chicago Rat Tracker follows 311 rodent baiting and rat complaint requests across Chicago\'s 50 wards. It updates monthly from the City of Chicago Data Portal. Data currently run through %s.</p>
@@ -31,6 +35,6 @@ htmltools::HTML(sprintf('
 <p><b>Proactive survey list.</b> Census tracts worth a crew survey before complaints arrive. A tract earns one point for each reason: high expected demand (12-month forecast in the top 20%% of tracts), rising over the past year, forecast to rise, and containing a chronic location. Three or four points means <i>Survey first</i>; two means <i>Survey next</i>. Each tract lists its reasons and its chronic locations as survey stops, so staff can check the logic and overrule it with local knowledge. Because the list is built from requests, areas that report less may be under-listed.</p>
 <p><b>Ward reports and address lookup.</b> Each ward has a printable one-page report, including its open requests as of the latest data pull. The address lookup uses OpenStreetMap Nominatim and counts requests within 1/8 mile of the address.</p>
 <p><b>Days to close.</b> Median days from request to completion, for completed requests in the last 12 months.</p>
-<p class="fine">Built by Glen Morgenstern and Lienne Childs from their STAT 35800 project at the University of Chicago. Code and data: github.com/glenmorgenstern/chicago-rat-tracker. Last built %s.</p>
-</div>', thru, format(meta$built, "%B %d, %Y")))
+<p class="fine">%s It grew out of their STAT 35800 project at the University of Chicago. Code and data: github.com/glenmorgenstern/chicago-rat-tracker.%s Last built %s.</p>
+</div>', thru, htmltools::htmlEscape(site$disclaimer), contact, format(meta$built, "%B %d, %Y")))
 ```

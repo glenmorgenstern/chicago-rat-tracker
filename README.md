@@ -77,6 +77,14 @@ Open `STAT35800.Rproj`, then run `source("run_dashboard.R")`. Set `Sys.setenv(SK
 
 Pull before you start working: the workflow commits new data every month.
 
+## Public website settings
+
+`R/site_config.R` holds the public settings: the site address, an optional contact email, the Google Search Console verification code, and an optional GoatCounter code for visitor counts. Every run rebuilds the page descriptions, link previews, favicon, `sitemap.xml`, and `robots.txt` from it (`R/20_site_meta.R`).
+
+**Custom domain (when ready):** buy the domain (turn on auto-renew), add the DNS records from GitHub's "Managing a custom domain for your GitHub Pages site" guide, then Settings > Pages > Custom domain, and tick Enforce HTTPS. Change `url` in `R/site_config.R` to the new address. The github.io address keeps working and redirects.
+
+**Google Search Console:** add the site as a URL-prefix property, choose the HTML tag verification method, paste its `content` value into `google_site_verification`, commit, run the workflow, then click Verify and submit `sitemap.xml`.
+
 ## Maintenance
 
 - **Street addresses (one time):** run `source("R/00b_backfill_addresses.R")` once, then commit `data/requests.rds`, so chronic locations are labeled with addresses. New requests get addresses automatically.

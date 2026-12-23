@@ -34,7 +34,10 @@ survey <- readRDS(here("data", "survey_list.rds"))      # from 19
 blog_asof <- attr(blog, "as_of")
 
 INK <- "#1B2A3A"; BLUE <- "#41B6E6"; DEEP <- "#1F6F94"; RED <- "#E4002B"; RED_TXT <- "#C8102E"
-SITE <- "https://glenmorgenstern.github.io/chicago-rat-tracker/"
+source(here("R", "site_config.R"))
+SITE <- site$url
+contact_line <- if (nzchar(site$contact_email))
+  sprintf(' Questions or corrections: <a href="mailto:%s">%s</a>.', site$contact_email, site$contact_email) else ""
 lm   <- meta$last_month
 fmt  <- scales::label_comma(accuracy = 1)
 mon  <- function(d) format(d, "%B %Y")
@@ -162,9 +165,17 @@ for (w in 1:50) {
                                 format(blog_asof, "%b %d"), b$over_14)) }
   )
 
+  short_areas <- wca %>% filter(ward == w, share >= 0.10) %>% slice_head(n = 3) %>% pull(ca_name) %>%
+    paste(collapse = ", ")
+  page_title <- sprintf("Ward %d (%s): rodent requests and forecast | %s", w, short_areas, site$title)
+  page_desc  <- sprintf(paste("Ward %d (%s): %s rodent requests in the last 12 months (%+.1f%% vs. the year before),",
+                              "a 12-month forecast, chronic locations, and a proactive survey list. Updated monthly through %s."),
+                        w, short_areas, fmt(t$last12), t$yoy12, mon(lm))
   html <- sprintf('<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ward %d rodent report, %s - Chicago Rat Tracker</title><style>%s</style></head><body>
+<title>%s</title>
+%s
+<style>%s</style></head><body>
 <div class="toolbar"><a href="../index.html">Back to the dashboard</a>
 <button onclick="window.print()">Print / Save as PDF</button></div>
 <main class="page">
@@ -188,10 +199,12 @@ for (w in 1:50) {
 </section>
 <p class="fine">These are 311 rodent baiting and rat complaint requests, not counts of rats: areas where residents report more often show more requests.
 Requests are assigned to the 2023 ward map from their coordinates. Tracts are shown in the ward that holds most of their requests.
-Forecast ranges show likely values but are not guarantees. Full methods: %s (About tab). Built by Glen Morgenstern and Lienne Childs.</p>
+Forecast ranges show likely values but are not guarantees. Full methods: %sabout.html. %s%s</p>
 </main></body></html>',
-    w, mon(lm), report_css, w, htmlEscape(areas), mon(lm), SITE, stats,
-    w, png64(p1, 4.6, 2.2), w, png64(p2, 3.2, 2.45), n_sv_first, rows, n_chronic, ch_rows, SITE)
+    page_title, head_tags(page_title, page_desc, sprintf("ward-reports/ward-%d.html", w), root = "../"),
+    report_css, w, htmlEscape(areas), mon(lm), SITE, stats,
+    w, png64(p1, 4.6, 2.2), w, png64(p2, 3.2, 2.45), n_sv_first, rows, n_chronic, ch_rows, SITE,
+    htmlEscape(site$disclaimer), contact_line)
   writeLines(html, file.path(out_dir, sprintf("ward-%d.html", w)))
 }
 cat("Wrote 50 ward reports to dashboard/ward-reports/\n")

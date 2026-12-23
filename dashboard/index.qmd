@@ -3,6 +3,7 @@ title: "Chicago Rat Tracker"
 format:
   dashboard:
     theme: [cosmo, rats.scss]
+    include-in-header: _header_index.html
     nav-buttons:
       - icon: info-circle
         href: about.html
@@ -127,7 +128,8 @@ htmltools::tagList(
    <p><b>Map:</b> wards, census tracts, block-level hotspots, and chronic locations, with forecasts. Pick a layer at the top left.</p>
    <p><b>Wards:</b> the 12-month forecast for any ward, and a table of all 50 with links to printable one-page ward reports.</p>
    <p><b>Trends:</b> where requests are rising or falling, by ward, community area, and census tract.</p>
-   <p><b>About</b> (the <i>i</i> button at top right): how the numbers are made, and their limits.</p></div>
+   <p><b>About</b> (the <i>i</i> button at top right): how the numbers are made, and their limits.</p>
+   <p class="fine">An independent project by Glen Morgenstern and Lienne Childs; not affiliated with the City of Chicago.</p></div>
 </div>'),
   htmltools::tags$script(htmltools::HTML(r"--(
 (function () {
