@@ -47,6 +47,9 @@ tr_ca    <- readRDS(here("data", "trends_ca.rds"))
 tr_per   <- readRDS(here("data", "trends_periods.rds"))
 RED_TXT  <- "#C8102E"
 chronic  <- readRDS(here("data", "chronic.rds"))
+# community-area signals (R/21); optional: layers are left out if the file is missing
+ca_sig   <- if (file.exists(here("data", "ca_signals.rds"))) readRDS(here("data", "ca_signals.rds")) else NULL
+ca_shp   <- if (!is.null(ca_sig)) readRDS(here("data", "ca_shapes.rds")) %>% left_join(ca_sig, by = "ca") else NULL
 survey   <- readRDS(here("data", "survey_list.rds"))
 sstops   <- readRDS(here("data", "survey_stops.rds"))
 hover_obs <- function(m, y) sprintf("%s<br>Observed: %s requests", format(m, "%b %Y"), fmt(y))
@@ -290,16 +293,19 @@ wpop <- with(map_df, sprintf(
   pct_change_yoy, trend_pct_yr, as.integer(trend_rank), median_days_to_close, ward))
 
 # Tracts
-tmap <- tshp %>% left_join(tsum %>% select(-ca), by = "TRACT_FULL")
+tmap <- tshp %>% select(TRACT_FULL) %>% left_join(tsum %>% select(-ca), by = "TRACT_FULL") %>%
+  mutate(rate_last12 = 1000 * last12 / pop15)
 lim_c <- quantile(abs(tmap$change), 0.98, na.rm = TRUE)
 rq <- quantile(tmap$rate_next12, c(0.01, 0.99), na.rm = TRUE)
-pt <- list(ch = colorNumeric(div_pal, c(-lim_c, lim_c)), fc = colorNumeric(seq_pal, rq))
+rl <- quantile(tmap$rate_last12, c(0.01, 0.99), na.rm = TRUE)
+pt <- list(ch = colorNumeric(div_pal, c(-lim_c, lim_c)), fc = colorNumeric(seq_pal, rq),
+           last = colorNumeric(seq_pal, rl))
 tpop <- with(tmap, sprintf(
   "<b>Tract %s</b><br><span style=\"color:#51606F\">%s, Ward %d%s</span><br>
-   Last 12 months: %s requests<br>Prior 12 months: %s (%+d)<br>
+   Last 12 months: %s requests (%.1f per 1,000 residents 15+)<br>Prior 12 months: %s (%+d)<br>
    <b>Forecast, next 12 months: %s</b> (80%% range %s to %s)%s%s",
   tract_no, ca_name, ward, ifelse(other_wards == "", "", paste0(" (also Ward ", other_wards, ")")),
-  fmt(last12), fmt(prev12), change, fmt(next12), fmt(next12_lo), fmt(next12_hi),
+  fmt(last12), 1000 * last12 / pop15, fmt(prev12), change, fmt(next12), fmt(next12_lo), fmt(next12_hi),
   ifelse(low_pop, "<br><i>Few residents: per-person rates are unreliable here.</i>", ""),
   { sv <- survey[match(TRACT_FULL, survey$TRACT_FULL), ]
     ifelse(is.na(sv$priority), "", sprintf("<br><b style=\"color:#C8102E\">%s:</b> %s", sv$priority, sv$reasons)) }))
@@ -321,10 +327,41 @@ L <- c(w_last = "Wards: requests, last 12 months",
        w_fc   = "Wards: forecast, next 12 months",
        w_tr   = "Wards: getting worse fastest",
        w_days = "Wards: days to close",
-       t_ch   = "Tracts: change vs. last year",
+       t_last = "Tracts: requests, last 12 months",
        t_fc   = "Tracts: forecast, next 12 months",
-       g_ch   = "Blocks: change vs. last year",
-       t_sv   = "Tracts: proactive survey priority")
+       t_ch   = "Tracts: change vs. last year",
+       t_sv   = "Tracts: proactive survey priority",
+       g_ch   = "Blocks: change vs. last year")
+if (!is.null(ca_shp)) L <- c(L,
+       c_ev   = "Community areas: rodents found by restaurant inspectors",
+       c_rr   = "Community areas: how readily residents report",
+       c_adj  = "Community areas: requests adjusted for reporting")
+# community-area layers (only when the signal data exist)
+add_ca_layers <- function(m) {
+  if (is.null(ca_shp)) return(m)
+  pe <- colorNumeric(seq_pal, ca_shp$evidence_per_100)
+  lim_r <- max(abs(log(ca_shp$reporting_rate)), na.rm = TRUE)
+  pr <- colorNumeric(c(RED, "#F7F7F7", DEEP), c(-lim_r, lim_r))    # red = reports less readily
+  pa <- colorNumeric(seq_pal, ca_shp$adjusted_per_1k)
+  cpop <- with(ca_shp, sprintf(
+    "<b>%s</b><br>Rodent evidence in %.1f of every 100 routine restaurant inspections (%d of %s since 2022; %d mention rats)<br>
+     <b>Reporting:</b> %s (%.2f times the typical rate; 90%% range %.2f to %.2f)<br>
+     Requests, last 12 months: %.1f per 1,000 residents; adjusted for reporting: <b>%.1f</b>",
+    ca_name, evidence_per_100, rodent_evidence, fmt(routine_inspections), rat_evidence,
+    reporting_label, reporting_rate, rr_lo, rr_hi, rate_per_1k, adjusted_per_1k))
+  cl <- function(m, fill, grp) addPolygons(m, data = ca_shp, fillColor = fill, fillOpacity = 0.85,
+    color = "#FFFFFF", weight = 1, group = grp, popup = cpop, popupOptions = popopt,
+    label = ~ca_name, highlightOptions = highlightOptions(weight = 3, color = INK, bringToFront = TRUE))
+  m %>%
+    cl(pe(ca_shp$evidence_per_100), L[["c_ev"]]) %>%
+    cl(pr(log(ca_shp$reporting_rate)), L[["c_rr"]]) %>%
+    cl(pa(ca_shp$adjusted_per_1k), L[["c_adj"]]) %>%
+    lg(pe, ca_shp$evidence_per_100, "Inspections with rodent<br>evidence, per 100", "c_ev") %>%
+    addLegend("bottomright", opacity = 0.9, colors = c(RED, "#F7F7F7", DEEP),
+              labels = c("Reports less readily", "About typical", "Reports more readily"),
+              title = "How readily residents<br>report rodents", className = "info legend c_rr") %>%
+    lg(pa, ca_shp$adjusted_per_1k, "Requests per 1,000, adjusted<br>for reporting (last 12 mo)", "c_adj")
+}
 # popups pan into view clear of the zoom and layer controls (top left)
 popopt <- popupOptions(autoPanPaddingTopLeft = c(60, 110), autoPanPaddingBottomRight = c(24, 24))
 wlayer <- function(m, var, pal, grp) addPolygons(m, data = map_df, fillColor = pal(map_df[[var]]),
@@ -343,6 +380,7 @@ leaflet(options = leafletOptions(minZoom = 9, zoomSnap = 0.25, zoomDelta = 0.5))
   wlayer("rate_next12", pw$fc, L[["w_fc"]]) %>%
   wlayer("trend_pct_yr", pw$tr, L[["w_tr"]]) %>%
   wlayer("median_days_to_close", pw$days, L[["w_days"]]) %>%
+  tlayer(pt$last(clamp(tmap$rate_last12, rl[1], rl[2])), L[["t_last"]]) %>%
   tlayer(pt$ch(clamp(tmap$change, -lim_c, lim_c)), L[["t_ch"]]) %>%
   tlayer(pt$fc(clamp(tmap$rate_next12, rq[1], rq[2])), L[["t_fc"]]) %>%
   tlayer(unname(coalesce(c("Survey first" = RED, "Survey next" = "#F4A3AE")[as.character(
@@ -364,12 +402,14 @@ leaflet(options = leafletOptions(minZoom = 9, zoomSnap = 0.25, zoomDelta = 0.5))
   lg(pw$fc, map_df$rate_next12, "Forecast requests per 1,000<br>residents, next 12 months", "w_fc") %>%
   lg(pw$tr, c(-lim_t, lim_t), "Long-run change<br>(% per year)", "w_tr") %>%
   lg(pw$days, map_df$median_days_to_close, "Median days<br>to close", "w_days") %>%
+  lg(pt$last, rl, "Requests per 1,000<br>residents, last 12 months", "t_last") %>%
   lg(pt$ch, c(-lim_c, lim_c), "Change in requests<br>vs. prior 12 months", "t_ch") %>%
   lg(pt$fc, rq, "Forecast requests per 1,000<br>residents, next 12 months", "t_fc") %>%
   lg(pg, c(-lim_g, lim_g), "Change in requests<br>(squares ~1,000 ft)", "g_ch") %>%
   addLegend("bottomright", opacity = 0.9, colors = c(RED, "#F4A3AE", "#EEF1F4"),
             labels = c("Survey first", "Survey next", "Not listed"),
             title = "Proactive survey<br>priority", className = "info legend t_sv") %>%
+  add_ca_layers() %>%
   addLayersControl(baseGroups = unname(L), overlayGroups = c("Ward outlines", "Chronic locations"),
                    position = "topleft", options = layersControlOptions(collapsed = FALSE)) %>%
   hideGroup(unname(L[-1])) %>% hideGroup(c("Ward outlines", "Chronic locations")) %>%

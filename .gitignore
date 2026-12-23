@@ -15,3 +15,4 @@ dashboard/.quarto/
 dashboard/ward-reports/
 dashboard/static/
 dashboard/_header_*.html
+data-raw/signals/
