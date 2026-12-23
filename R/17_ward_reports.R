@@ -31,6 +31,9 @@ req    <- readRDS(here("data", "requests_ward.rds"))
 blog   <- readRDS(here("data", "backlog_ward.rds"))     # from 18
 chron  <- readRDS(here("data", "chronic.rds"))          # from 18
 survey <- readRDS(here("data", "survey_list.rds"))      # from 19
+tiers  <- levels(survey$priority)
+wrep   <- if (file.exists(here("data", "ward_reporting.rds"))) readRDS(here("data", "ward_reporting.rds")) else NULL
+flagged_wards <- if (is.null(wrep)) integer(0) else wrep$ward[wrep$flagged]
 blog_asof <- attr(blog, "as_of")
 
 INK <- "#1B2A3A"; BLUE <- "#41B6E6"; DEEP <- "#1F6F94"; RED <- "#E4002B"; RED_TXT <- "#C8102E"
@@ -42,6 +45,9 @@ lm   <- meta$last_month
 fmt  <- scales::label_comma(accuracy = 1)
 mon  <- function(d) format(d, "%B %Y")
 out_dir <- here("dashboard", "ward-reports"); dir.create(out_dir, showWarnings = FALSE)
+CH_FIT <- 5   # chronic locations that fit on the one-page report; more go to a second page
+# remove last month's second pages (a ward may no longer need one)
+invisible(file.remove(list.files(out_dir, pattern = "^ward-\\d+-locations\\.html$", full.names = TRUE)))
 
 png64 <- function(p, w, h) {
   f <- tempfile(fileext = ".png")
@@ -131,20 +137,27 @@ for (w in 1:50) {
     theme_void(base_size = 8) + theme(legend.position = "right")
 
   sv <- survey %>% filter(ward == w) %>% slice_head(n = 5)
-  n_sv_first <- sum(survey$ward == w & survey$priority == "Survey first")
+  n_sv_first <- sum(survey$ward == w & survey$priority == tiers[1])
+  flag_note <- if (w %in% flagged_wards) paste(
+    '<p class="fine" style="margin-top:4px"><b>Note:</b> rodent requests here may understate rodent activity:',
+    'several independent signals suggest residents report less readily than in most wards, so tracts here get',
+    'one extra point on the survey list.</p>') else ""
   rows <- if (nrow(sv) == 0) '<tr><td colspan="4">No tracts on the survey list.</td></tr>' else
     paste0(sprintf('<tr><td>%s</td><td>%s</td><td class="%s">%s</td><td class="n">%s</td></tr>',
                    sv$tract_no, htmlEscape(sv$ca_name),
-                   ifelse(sv$priority == "Survey first", "up", ""), sv$priority, fmt(sv$next12)),
+                   ifelse(sv$priority == tiers[1], "up", ""), sv$priority, fmt(sv$next12)),
            collapse = "")
 
-  ch <- chron %>% filter(ward == w) %>% slice_head(n = 5)
+  ch <- chron %>% filter(ward == w) %>% slice_head(n = CH_FIT)
   ch_rows <- if (nrow(ch) == 0) '<tr><td colspan="3">No location had requests in 12 or more of the last 24 months.</td></tr>' else
     paste0(sprintf('<tr><td><a href="%s">%s</a></td><td class="n">%d of 24</td><td class="n">%d</td></tr>',
                    ch$map_url,
                    ifelse(is.na(ch$address), sprintf("Near %.4f, %.4f", ch$lat, ch$lon), htmlEscape(ch$address)),
                    ch$months_with_requests, ch$requests), collapse = "")
   n_chronic <- sum(chron$ward == w)
+  more_link <- if (n_chronic > CH_FIT) sprintf(
+    '<p class="fine" style="margin-top:4px"><a href="ward-%d-locations.html"><b>See all %d chronic locations</b></a> (separate page).</p>',
+    w, n_chronic) else ""
   cls <- function(x) if (isTRUE(x > 0)) "up" else ""
   stat <- function(v, l, cl = "") sprintf('<div class="stat"><div class="v %s">%s</div><div class="l">%s</div></div>', cl, v, l)
   stats <- paste0(
@@ -191,11 +204,11 @@ for (w in 1:50) {
 <div><h2>Proactive survey list: %d tracts to survey first</h2>
 <table><thead><tr><th>Tract</th><th>Community area</th><th>Priority</th><th class="n">Forecast, next 12 mo</th></tr></thead>
 <tbody>%s</tbody></table>
-<p class="fine" style="margin-top:4px">Worth surveying before complaints arrive. Reasons and survey stops: dashboard, Wards tab.</p></div>
+<p class="fine" style="margin-top:4px">Worth surveying before complaints arrive. Reasons and survey stops: dashboard, Wards tab.</p>%s</div>
 <div><h2>Chronic locations: %d in this ward</h2>
 <table><thead><tr><th>Location (opens map)</th><th class="n">Months with requests</th><th class="n">Requests</th></tr></thead>
 <tbody>%s</tbody></table>
-<p class="fine" style="margin-top:4px">Spots ~330 ft across with requests in 12+ of the last 24 months: check carts, alleys, vacant lots, sewers.</p></div>
+%s<p class="fine" style="margin-top:4px">Spots ~330 ft across with requests in 12+ of the last 24 months: check carts, alleys, vacant lots, sewers.</p></div>
 </section>
 <p class="fine">These are 311 rodent baiting and rat complaint requests, not counts of rats: areas where residents report more often show more requests.
 Requests are assigned to the 2023 ward map from their coordinates. Tracts are shown in the ward that holds most of their requests.
@@ -203,9 +216,43 @@ Forecast ranges show likely values but are not guarantees. Full methods: %sabout
 </main></body></html>',
     page_title, head_tags(page_title, page_desc, sprintf("ward-reports/ward-%d.html", w), root = "../"),
     report_css, w, htmlEscape(areas), mon(lm), SITE, stats,
-    w, png64(p1, 4.6, 2.2), w, png64(p2, 3.2, 2.45), n_sv_first, rows, n_chronic, ch_rows, SITE,
+    w, png64(p1, 4.6, 2.2), w, png64(p2, 3.2, 2.45), n_sv_first, rows, flag_note, n_chronic, ch_rows, more_link, SITE,
     htmlEscape(site$disclaimer), contact_line)
   writeLines(html, file.path(out_dir, sprintf("ward-%d.html", w)))
+
+  # ---- second page: every chronic location, only when they don't all fit ----
+  if (n_chronic > CH_FIT) {
+    all_ch <- chron %>% filter(ward == w)
+    all_rows <- paste0(sprintf(
+      '<tr><td>%d</td><td><a href="%s">%s</a></td><td class="n">%d of 24</td><td class="n">%d</td><td class="n">%d</td><td>%s</td></tr>',
+      seq_len(nrow(all_ch)), all_ch$map_url,
+      ifelse(is.na(all_ch$address), sprintf("Near %.4f, %.4f", all_ch$lat, all_ch$lon), htmlEscape(all_ch$address)),
+      all_ch$months_with_requests, all_ch$requests, all_ch$last12, format(all_ch$last_request, "%b %d, %Y")),
+      collapse = "")
+    loc_title <- sprintf("Ward %d (%s): all chronic rodent locations | %s", w, short_areas, site$title)
+    loc_desc  <- sprintf("All %d locations in Ward %d (%s) with rodent requests in 12 or more of the last 24 months, with addresses and map links. Updated monthly.",
+                         n_chronic, w, short_areas)
+    loc_html <- sprintf('<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>%s</title>
+%s
+<style>%s .page { min-height: auto; } td:first-child { color: #51606F; }</style></head><body>
+<div class="toolbar"><a href="ward-%d.html">Back to the Ward %d report</a>
+<button onclick="window.print()">Print / Save as PDF</button></div>
+<main class="page">
+<header><div><h1>Ward %d: all chronic locations</h1>
+<div class="sub">%s</div><div class="sub">%d locations. Data through %s</div></div>
+<div class="brand"><b>Chicago Rat Tracker</b><br>%s</div></header>
+<p class="fine" style="margin-top:0">Spots about 330 ft across with rodent requests in at least 12 of the last 24 months, sorted by months with requests. Repeated requests in one place suggest baiting alone is not solving the problem there: check garbage carts, alley conditions, vacant lots, and sewers. Each location opens in OpenStreetMap.</p>
+<table><thead><tr><th>#</th><th>Location</th><th class="n">Months with requests</th><th class="n">Requests, 24 mo</th><th class="n">Last 12 mo</th><th>Last request</th></tr></thead>
+<tbody>%s</tbody></table>
+<p class="fine">These are 311 rodent requests, not counts of rats. %s%s</p>
+</main></body></html>',
+      loc_title, head_tags(loc_title, loc_desc, sprintf("ward-reports/ward-%d-locations.html", w), root = "../"),
+      report_css, w, w, w, htmlEscape(areas), n_chronic, mon(lm), SITE, all_rows,
+      htmlEscape(site$disclaimer), contact_line)
+    writeLines(loc_html, file.path(out_dir, sprintf("ward-%d-locations.html", w)))
+  }
 }
 cat("Wrote 50 ward reports to dashboard/ward-reports/\n")
 

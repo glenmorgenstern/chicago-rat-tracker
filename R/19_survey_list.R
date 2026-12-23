@@ -3,15 +3,20 @@
 # arrive, in the spirit of the Inspector General's 2026 audit (proactive
 # surveys of rat activity and root causes instead of complaint-only baiting).
 #
-# Deliberately transparent: a tract earns one point for each reason below,
-# and every row lists its reasons, so a ward office or crew leader can see
-# why a tract is on the list and overrule it with local knowledge.
-#   1. High expected demand : 12-month forecast in the top 20% of tracts
-#   2. Rising               : more requests in the last 12 months than the 12 before
-#   3. Expected to rise     : forecast for the next 12 months above the last 12
-#   4. Chronic location(s)  : contains a spot with requests in 12+ of the last 24 months
-# Priority: 3-4 points = "Survey first", 2 = "Survey next", else not listed.
-# Within a priority level, tracts are ordered by their 12-month forecast.
+# Deliberately transparent: every row lists its reasons, so a ward office or crew
+# leader can see why a tract is on the list and overrule it with local knowledge.
+# Points (maximum 7):
+#   2  High expected demand : 12-month forecast in the top 10% of tracts
+#   2  Chronic locations    : contains 2 or more spots with requests in 12+ of the last 24 months
+#   1  Rising               : up at least 20% AND at least 10 requests vs. the 12 months before
+#   1  Forecast to rise     : forecast for the next 12 months at least 10% above the last 12
+#   1  Possible under-reporting: the tract's ward is flagged by R/21 (a high bar:
+#      low reporting rate with 95% confidence, consistent over time, corroborated
+#      by restaurant inspectors, with minimum data). It can never list a tract alone.
+# Tiers: 5+ points = "Survey first", 4 = "Survey next", 3 = TIER3_LABEL.
+# Cap: at most CAP_SHARE of all tracts are listed. If more qualify, the lowest
+# tier is trimmed first, keeping tracts with more points, then higher forecasts.
+# Within a tier, tracts are ordered by points, then 12-month forecast.
 #
 # Each listed tract carries its chronic locations (addresses where available)
 # as concrete survey stops.
@@ -21,9 +26,15 @@
 #          dashboard/ward-reports/survey-list.csv (published with the site)
 
 suppressPackageStartupMessages({ library(tidyverse); library(sf); library(here) })
+TIER3_LABEL <- "Watch list"
+TIERS     <- c("Survey first", "Survey next", TIER3_LABEL)
+CUTOFFS   <- c(5, 4, 3)       # minimum points for each tier
+CAP_SHARE <- 0.10             # list at most this share of all tracts
 sf_use_s2(FALSE)
 
 ts    <- readRDS(here("data", "tract_summary.rds"))
+wr_file <- here("data", "ward_reporting.rds")
+flagged_wards <- if (file.exists(wr_file)) with(readRDS(wr_file), ward[flagged]) else integer(0)
 chron <- readRDS(here("data", "chronic.rds"))
 shp   <- readRDS(here("data", "tract_shapes.rds"))
 
@@ -36,28 +47,36 @@ stops <- chron %>%
   mutate(stop = ifelse(is.na(address), sprintf("Near %.4f, %.4f", lat, lon), address)) %>%
   arrange(TRACT_FULL, desc(months_with_requests))
 
-top20 <- quantile(ts$next12, 0.80, na.rm = TRUE)
-survey <- ts %>%
+top10 <- quantile(ts$next12, 0.90, na.rm = TRUE)
+cap   <- floor(CAP_SHARE * nrow(ts))
+scored <- ts %>%
   left_join(stops %>% count(TRACT_FULL, name = "n_chronic"), by = "TRACT_FULL") %>%
   mutate(n_chronic = replace_na(n_chronic, 0L),
-         r_high   = next12 >= top20,
-         r_rising = last12 > prev12,
-         r_expect = next12 > last12,
-         r_chron  = n_chronic > 0,
-         points   = r_high + r_rising + r_expect + r_chron,
-         priority = case_when(points >= 3 ~ "Survey first", points == 2 ~ "Survey next",
-                              TRUE ~ NA_character_),
-         reasons  = pmap_chr(list(r_high, r_rising, r_expect, r_chron, n_chronic),
-                             function(h, r, e, c, n) paste(c(
-                               if (h) "high expected demand",
-                               if (r) "rising over the past year",
-                               if (e) "forecast to rise",
-                               if (c) sprintf("%d chronic location%s", n, if (n > 1) "s" else "")),
-                               collapse = "; "))) %>%
-  filter(!is.na(priority)) %>%
-  mutate(priority = factor(priority, levels = c("Survey first", "Survey next"))) %>%
-  arrange(priority, desc(next12)) %>%
+         growth   = if_else(prev12 > 0, last12 / prev12 - 1, NA_real_),
+         r_high   = next12 >= top10,
+         r_chron  = n_chronic >= 2,
+         r_rising = coalesce(growth >= 0.20 & change >= 10, FALSE),
+         r_expect = next12 >= 1.10 * last12,
+         r_under  = ward %in% flagged_wards,
+         points   = 2 * r_high + 2 * r_chron + r_rising + r_expect + r_under,
+         tier     = case_when(points >= CUTOFFS[1] ~ 1L, points >= CUTOFFS[2] ~ 2L,
+                              points >= CUTOFFS[3] ~ 3L, TRUE ~ NA_integer_),
+         reasons  = pmap_chr(list(r_high, r_rising, growth, r_expect, n_chronic, r_under),
+                             function(h, r, g, e, n, u) paste(c(
+                               if (h) "high expected demand (top 10% of forecasts)",
+                               if (r) sprintf("up %.0f%% over the past year", 100 * g),
+                               if (e) "forecast to rise at least 10%",
+                               if (n >= 2) sprintf("%d chronic locations", n),
+                               if (u) "in a ward where requests may understate rodent activity"),
+                               collapse = "; ")))
+qualifying <- sum(!is.na(scored$tier))
+survey <- scored %>%
+  filter(!is.na(tier)) %>%
+  arrange(tier, desc(points), desc(next12)) %>%
+  slice_head(n = cap) %>%                       # the 10% cap; trims the lowest tier first
+  mutate(priority = factor(TIERS[tier], levels = TIERS)) %>%
   group_by(ward) %>% mutate(rank_in_ward = row_number()) %>% ungroup()
+attr(survey, "cap") <- list(cap = cap, qualifying = qualifying, tracts = nrow(ts))
 
 survey_stops <- stops %>% filter(TRACT_FULL %in% survey$TRACT_FULL) %>%
   select(TRACT_FULL, ward, stop, months_with_requests, requests, last_request, map_url)
@@ -77,6 +96,8 @@ csv <- survey %>%
             survey_stops = replace_na(survey_stops, ""))
 write_csv(csv, here("dashboard", "ward-reports", "survey-list.csv"))
 
-cat(sprintf("Survey list: %d tracts (%d 'survey first', %d 'survey next'), %d survey stops\n",
-            nrow(survey), sum(survey$priority == "Survey first"),
-            sum(survey$priority == "Survey next"), nrow(survey_stops)))
+cat(sprintf("Survey list: %d of %d qualifying tracts listed (cap %d = %.0f%% of %d): %d '%s', %d '%s', %d '%s'; %d survey stops; flagged wards: %s\n",
+            nrow(survey), qualifying, cap, 100 * CAP_SHARE, nrow(ts),
+            sum(survey$priority == TIERS[1]), TIERS[1], sum(survey$priority == TIERS[2]), TIERS[2],
+            sum(survey$priority == TIERS[3]), TIERS[3], nrow(survey_stops),
+            if (length(flagged_wards)) paste(flagged_wards, collapse = ", ") else "none"))

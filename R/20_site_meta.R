@@ -48,7 +48,9 @@ writeLines(head_tags(paste("About |", site$title),
                      "about.html"), here("dashboard", "_header_about.html"))
 
 # ---- sitemap.xml and robots.txt ----------------------------------------------------------------
-pages <- c("", "about.html", sprintf("ward-reports/ward-%d.html", 1:50))
+pages <- c("", "about.html", sprintf("ward-reports/ward-%d.html", 1:50),
+           file.path("ward-reports", sort(list.files(here("dashboard", "ward-reports"),
+                                                     pattern = "^ward-\\d+-locations\\.html$"))))
 writeLines(c('<?xml version="1.0" encoding="UTF-8"?>',
              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
              sprintf('  <url><loc>%s%s</loc><lastmod>%s</lastmod><changefreq>monthly</changefreq></url>',
