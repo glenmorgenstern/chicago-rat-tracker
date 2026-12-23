@@ -10,9 +10,9 @@ Built by Glen Morgenstern and Lienne Childs, growing out of our STAT 35800 (Stat
 
 - **Overview:** key insights for the month, address lookup, and the citywide 12-month forecast.
 - **Map:** one map with layers for wards (requests, forecast, getting worse fastest, days to close), census tracts (change vs. last year, forecast, survey priority), block-level hotspots, and chronic locations.
-- **Wards:** the 12-month forecast for any ward, a table of all 50 wards, a proactive survey list of census tracts to survey before complaints arrive (with reasons, survey stops, and a CSV download), and links to printable one-page ward reports (`ward-reports/ward-<n>.html`) with each ward's open backlog and chronic locations.
+- **Wards:** the 12-month forecast for any ward, a table of all 50 wards, a proactive survey list of census tracts to survey before complaints arrive (Survey first, Survey next, Watch list) (with reasons, survey stops, and a CSV download), and links to printable one-page ward reports (`ward-reports/ward-<n>.html`) with each ward's open backlog and chronic locations.
 - **Trends:** year-over-year tables by ward, community area, and census tract, and wards ranked by rising tracts.
-- **Community-area signals (Map):** rodent evidence found in routine restaurant inspections, an estimate of how readily residents report (from duplicate 311 reports), and requests adjusted for reporting. See `SIGNALS_RESULTS.md`.
+- **Possible under-reporting flag:** wards where several independent signals suggest requests understate rodent activity get one extra point on the proactive survey list. See `SIGNALS_RESULTS.md`.
 - **About** (the info button): methods and caveats in plain language.
 
 **These are requests, not rats.** A ward can have more requests because residents report more often, not only because it has more rats. Use the figures alongside inspection data and crew knowledge.

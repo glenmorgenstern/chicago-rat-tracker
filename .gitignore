@@ -15,4 +15,6 @@ dashboard/.quarto/
 dashboard/ward-reports/
 dashboard/static/
 dashboard/_header_*.html
-data-raw/signals/
+# one-time signal pulls (large, only needed once); the monthly files ARE committed
+data-raw/signals/building_violations_rodent.rds
+data-raw/signals/rodent_baiting_2011_2018.rds

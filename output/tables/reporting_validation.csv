@@ -1,8 +1,5 @@
-check,spearman_rho,p_value,areas
-Reporting rate vs. social vulnerability (expect +: less vulnerable areas report more),0.4,2.8e-4,77
-Reporting rate vs. requests per unit of inspector-found evidence (expect +),0.31,0.0061,77
-Inspector-found evidence vs. social vulnerability,0.75,5.8e-15,77
-"Requests per 1,000 vs. social vulnerability",-0.13,0.28,77
-Reporting-adjusted requests vs. social vulnerability,0.04,0.75,77
-Reporting rate 2022+ vs. same estimate from 2011-2018 (expect +: stable),0.36,0.0014,77
-2011-2018 reporting rate vs. share of requests where crews found rats (expect -),0.07,0.54,77
+check,spearman_rho,p_value,wards
+"Reporting rate, Dec 2022-Nov 2024 vs. Dec 2024-Nov 2026 (stability)",0.65,4.2e-7,50
+Reporting rate vs. low social vulnerability,0.66,1.8e-7,50
+Reporting rate vs. requests per unit of inspector-found evidence,0.27,0.054,50
+Inspector-found evidence vs. social vulnerability,0.84,2.9e-14,50

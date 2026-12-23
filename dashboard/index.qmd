@@ -524,7 +524,9 @@ stops_txt <- sstops %>% group_by(TRACT_FULL) %>%
                        if (n() > 3) sprintf("<br><i>+%d more</i>", n() - 3) else "") }, .groups = "drop")
 htmltools::tagList(
   htmltools::HTML(sprintf('<p class="fine" style="max-width:none;margin:0 0 6px">Census tracts worth a crew survey before complaints arrive. Points: <b>2</b> for high expected demand (12-month forecast in the top 10%% of tracts); <b>2</b> for 2 or more chronic locations; <b>1</b> for rising at least 20%% (and 10+ requests) over the past year; <b>1</b> for a forecast at least 10%% above the last 12 months; <b>1</b> for being in a ward where requests may understate rodent activity%s. 5+ points = <b>%s</b>, 4 = <b>%s</b>, 3 = <b>%s</b>. The list is capped at %d tracts (10%% of all tracts); %d qualified this month. Survey stops are the tract\'s chronic locations. <a href="ward-reports/survey-list.csv" download>Download the full list (CSV)</a>.</p>',
-    if (length(flagged_wards)) paste0(" (this month: Ward ", paste(flagged_wards, collapse = ", "), "; see About)") else "",
+    if (length(flagged_wards)) paste0(" (this month: Ward ", paste(flagged_wards, collapse = ", "), "; see About)")
+    else if (is.null(wrep) || !"t1_confident" %in% names(wrep)) " (not available this month: the data behind it could not be loaded)"
+    else " (no wards are flagged this month)",
     tiers[1], tiers[2], tiers[3], attr(survey, "cap")$cap, attr(survey, "cap")$qualifying)),
   survey %>% left_join(stops_txt, by = "TRACT_FULL") %>%
     transmute(Priority = as.character(priority), Ward = ward, Tract = tract_no,
