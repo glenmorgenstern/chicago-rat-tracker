@@ -14,6 +14,7 @@
 #          output/tables/hotspot_changes.csv
 
 suppressPackageStartupMessages({ library(tidyverse); library(lubridate); library(here) })
+source(here("R", "map_links.R"))     # Google Maps / Street View link helpers
 DLAT <- 0.0009; DLON <- 0.0012          # same cells as R/18
 CHRONIC_MONTHS <- 12
 EMERGING_MIN <- 6; EMERGING_P <- 0.001
@@ -69,9 +70,15 @@ hotspots <- status %>%
          baseline_last3 = replace_na(baseline_last3, 0),
          status = factor(status, levels = c("New", "Emerging", "Persistent", "Improving")),
          location = ifelse(is.na(address), sprintf("Near %.4f, %.4f", lat, lon), address),
-         map_url = sprintf("https://www.openstreetmap.org/?mlat=%.5f&mlon=%.5f#map=19/%.5f/%.5f", lat, lon, lat, lon),
+         map_url = gmaps_url(address, lat, lon), streetview_url = streetview_url(lat, lon),
          key = paste(gx, gy)) %>%
   arrange(status, ward, desc(requests_last12))
+# census tract of each hotspot (for tract popups on the map)
+suppressPackageStartupMessages(library(sf)); sf_use_s2(FALSE)
+hotspots <- hotspots %>%
+  st_as_sf(coords = c("lon", "lat"), crs = 4326, remove = FALSE) %>%
+  st_join(readRDS(here("data", "tract_shapes.rds")) %>% select(TRACT_FULL), join = st_within) %>%
+  st_drop_geometry() %>% distinct(key, .keep_all = TRUE)
 saveRDS(hotspots, here("data", "hotspots.rds"))
 write_csv(hotspots %>% select(status, ward, location, months_last24, months_last12, requests_last12,
                               requests_last3, baseline_last3, last_request, lat, lon),

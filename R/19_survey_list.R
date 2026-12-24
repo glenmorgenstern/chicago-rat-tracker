@@ -79,7 +79,7 @@ survey <- scored %>%
 attr(survey, "cap") <- list(cap = cap, qualifying = qualifying, tracts = nrow(ts))
 
 survey_stops <- stops %>% filter(TRACT_FULL %in% survey$TRACT_FULL) %>%
-  select(TRACT_FULL, ward, stop, months_with_requests, requests, last_request, map_url)
+  select(TRACT_FULL, ward, stop, months_with_requests, requests, last_request, map_url, streetview_url)
 
 saveRDS(survey, here("data", "survey_list.rds"))
 saveRDS(survey_stops, here("data", "survey_stops.rds"))

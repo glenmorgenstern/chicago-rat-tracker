@@ -87,6 +87,8 @@ img { width: 100%; display: block; }
 table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
 th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--rule); }
 a { color: #1F6F94; }
+a.sv { font-size: 10px; color: #51606F; margin-left: 6px; }
+@media print { a.sv { display: none; } }
 th { font-weight: 700; } td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 .changed { font-size: 11.5px; line-height: 1.45; margin: -4px 0 12px; padding: 6px 10px;
            background: #EAF6FC; border-left: 3px solid #41B6E6; border-radius: 3px; }
@@ -245,10 +247,10 @@ Forecast ranges show likely values but are not guarantees. Full methods: %sabout
   if (n_chronic > CH_FIT) {
     all_ch <- chron %>% filter(ward == w)
     all_rows <- paste0(sprintf(
-      '<tr><td>%d</td><td><a href="%s">%s</a></td><td class="n">%d of 24</td><td class="n">%d</td><td class="n">%d</td><td>%s</td></tr>',
+      '<tr><td>%d</td><td><a href="%s">%s</a> <a href="%s" class="sv">Street View</a></td><td class="n">%d of 24</td><td class="n">%d</td><td class="n">%d</td><td>%s</td></tr>',
       seq_len(nrow(all_ch)), all_ch$map_url,
       ifelse(is.na(all_ch$address), sprintf("Near %.4f, %.4f", all_ch$lat, all_ch$lon), htmlEscape(all_ch$address)),
-      all_ch$months_with_requests, all_ch$requests, all_ch$last12, format(all_ch$last_request, "%b %d, %Y")),
+      all_ch$streetview_url, all_ch$months_with_requests, all_ch$requests, all_ch$last12, format(all_ch$last_request, "%b %d, %Y")),
       collapse = "")
     loc_title <- sprintf("Ward %d (%s): all chronic rodent locations | %s", w, short_areas, site$title)
     loc_desc  <- sprintf("All %d locations in Ward %d (%s) with rodent requests in 12 or more of the last 24 months, with addresses and map links. Updated monthly.",
@@ -264,7 +266,7 @@ Forecast ranges show likely values but are not guarantees. Full methods: %sabout
 <header><div><h1>Ward %d: all chronic locations</h1>
 <div class="sub">%s</div><div class="sub">%d locations. Data through %s</div></div>
 <div class="brand"><b>Chicago Rat Tracker</b><br>%s</div></header>
-<p class="fine" style="margin-top:0">Spots about 330 ft across with rodent requests in at least 12 of the last 24 months, sorted by months with requests. Repeated requests in one place suggest baiting alone is not solving the problem there: check garbage carts, alley conditions, vacant lots, and sewers. Each location opens in OpenStreetMap.</p>
+<p class="fine" style="margin-top:0">Spots about 330 ft across with rodent requests in at least 12 of the last 24 months, sorted by months with requests. Repeated requests in one place suggest baiting alone is not solving the problem there: check garbage carts, alley conditions, vacant lots, and sewers. Each location opens in Google Maps; Street View shows the alley or block.</p>
 <table><thead><tr><th>#</th><th>Location</th><th class="n">Months with requests</th><th class="n">Requests, 24 mo</th><th class="n">Last 12 mo</th><th>Last request</th></tr></thead>
 <tbody>%s</tbody></table>
 <p class="fine">These are 311 rodent requests, not counts of rats. %s%s</p>

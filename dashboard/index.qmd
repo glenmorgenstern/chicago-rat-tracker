@@ -51,6 +51,14 @@ survey   <- readRDS(here("data", "survey_list.rds"))
 sstops   <- readRDS(here("data", "survey_stops.rds"))
 hotspots <- readRDS(here("data", "hotspots.rds"))       # R/22: new, emerging, persistent, improving
 HS_COL   <- c(New = "#E4002B", Emerging = "#F28C28", Persistent = "#7A0019", Improving = "#2E8B57")
+hs_line <- function(df) {                     # "Hotspots: 2 new, 1 persistent" or ""
+  if (!nrow(df)) return("")
+  tb <- table(df$status); tb <- tb[tb > 0]
+  paste0("<br><b>Hotspots:</b> ", paste(sprintf("%d %s", as.integer(tb), tolower(names(tb))), collapse = ", "))
+}
+hs_by_tract <- hotspots %>% filter(!is.na(TRACT_FULL)) %>% group_by(TRACT_FULL) %>%
+  summarise(hs_txt = hs_line(cur_data()), .groups = "drop")
+hs_by_ward  <- hotspots %>% group_by(ward) %>% summarise(hs_txt = hs_line(cur_data()), .groups = "drop")
 hover_obs <- function(m, y) sprintf("%s<br>Observed: %s requests", format(m, "%b %Y"), fmt(y))
 hover_fc  <- function(m, y, lo, hi) sprintf("%s<br>Forecast: %s requests<br>80%% range: %s to %s",
                                             format(m, "%b %Y"), fmt(y), fmt(lo), fmt(hi))
@@ -296,10 +304,11 @@ wpop <- with(map_df, sprintf(
    <b>Forecast, next 12 months: %s</b> (80%% range %s to %s)<br>
    Change vs. prior 12 months: %+.0f%%<br>
    Long-run change: %+.1f%% per year (rank %d of 50; 1 = getting worse fastest)<br>
-   Median days to close: %.1f<br>
+   Median days to close: %.1f%s<br>
    <a href=\"ward-reports/ward-%d.html\"><b>Open the ward report</b></a>",
   ward, ca_popup, fmt(last12), rate_last12, fmt(next12), fmt(next12_lo80), fmt(next12_hi80),
-  pct_change_yoy, trend_pct_yr, as.integer(trend_rank), median_days_to_close, ward))
+  pct_change_yoy, trend_pct_yr, as.integer(trend_rank), median_days_to_close,
+  coalesce(hs_by_ward$hs_txt[match(ward, hs_by_ward$ward)], ""), ward))
 
 # Tracts
 tmap <- tshp %>% select(TRACT_FULL) %>% left_join(tsum %>% select(-ca), by = "TRACT_FULL") %>%
@@ -312,12 +321,13 @@ pt <- list(ch = colorNumeric(div_pal, c(-lim_c, lim_c)), fc = colorNumeric(seq_p
 tpop <- with(tmap, sprintf(
   "<b>Tract %s</b><br><span style=\"color:#51606F\">%s, Ward %d%s</span><br>
    Last 12 months: %s requests (%.1f per 1,000 residents 15+)<br>Prior 12 months: %s (%+d)<br>
-   <b>Forecast, next 12 months: %s</b> (80%% range %s to %s)%s%s",
+   <b>Forecast, next 12 months: %s</b> (80%% range %s to %s)%s%s%s",
   tract_no, ca_name, ward, ifelse(other_wards == "", "", paste0(" (also Ward ", other_wards, ")")),
   fmt(last12), 1000 * last12 / pop15, fmt(prev12), change, fmt(next12), fmt(next12_lo), fmt(next12_hi),
   ifelse(low_pop, "<br><i>Few residents: per-person rates are unreliable here.</i>", ""),
   { sv <- survey[match(TRACT_FULL, survey$TRACT_FULL), ]
-    ifelse(is.na(sv$priority), "", sprintf("<br><b style=\"color:#C8102E\">%s:</b> %s", sv$priority, sv$reasons)) }))
+    ifelse(is.na(sv$priority), "", sprintf("<br><b style=\"color:#C8102E\">%s:</b> %s", sv$priority, sv$reasons)) },
+  coalesce(hs_by_tract$hs_txt[match(TRACT_FULL, hs_by_tract$TRACT_FULL)], "")))
 
 # Block-level hotspot squares
 g <- grid %>% filter(last12 + prev12 >= 5)
@@ -328,10 +338,10 @@ pg <- colorNumeric(div_pal, c(-lim_g, lim_g))
 hs_explain <- c(New = "chronic now, not a year ago", Emerging = "sudden rise in the last 3 months",
                 Persistent = "chronic now and a year ago", Improving = "was chronic; few requests in the past year")
 hs_pop <- sprintf(
-  "<b>%s hotspot</b> (Ward %d)<br><span style=\"color:#51606F\">%s</span><br>%s<br>Requests: %d in the last 3 months, %d in the last 12 (in %d of those months)<br>Last request: %s<br><a href=\"%s\" target=\"_blank\" rel=\"noopener\">Open in OpenStreetMap</a>",
+  "<b>%s hotspot</b> (Ward %d)<br><span style=\"color:#51606F\">%s</span><br>%s<br>Requests: %d in the last 3 months, %d in the last 12 (in %d of those months)<br>Last request: %s<br><a href=\"%s\" target=\"_blank\" rel=\"noopener\">Open in Google Maps</a> &middot; <a href=\"%s\" target=\"_blank\" rel=\"noopener\">Street View</a>",
   hotspots$status, hotspots$ward, hs_explain[as.character(hotspots$status)],
   htmltools::htmlEscape(hotspots$location), hotspots$requests_last3, hotspots$requests_last12,
-  hotspots$months_last12, format(hotspots$last_request, "%b %d, %Y"), hotspots$map_url)
+  hotspots$months_last12, format(hotspots$last_request, "%b %d, %Y"), hotspots$map_url, hotspots$streetview_url)
 
 L <- c(w_last = "Wards: requests, last 12 months",
        w_fc   = "Wards: forecast, next 12 months",
@@ -375,7 +385,9 @@ leaflet(options = leafletOptions(minZoom = 9, zoomSnap = 0.25, zoomDelta = 0.5))
                   g$last12, g$prev12, g$change), htmltools::HTML)) %>%
   addPolygons(data = wards, fill = FALSE, color = INK, weight = 1.2, opacity = 0.7,
               group = "Ward outlines") %>%
-  addCircleMarkers(lng = hotspots$lon, lat = hotspots$lat, radius = 4, weight = 1, color = "#FFFFFF",
+  addMapPane("hotspots", zIndex = 450) %>%     # above polygons (400), below popups (700)
+  addCircleMarkers(lng = hotspots$lon, lat = hotspots$lat, radius = 5, weight = 1, color = "#FFFFFF",
+                   options = pathOptions(pane = "hotspots"),
                    fillColor = unname(HS_COL[as.character(hotspots$status)]), fillOpacity = 0.95,
                    popup = hs_pop, popupOptions = popopt, group = "Hotspots") %>%
   addLegend("bottomleft", opacity = 0.9, colors = unname(HS_COL), labels = names(HS_COL),
@@ -669,7 +681,8 @@ htmltools::tagList(
     HS_COL[["New"]], HS_COL[["Emerging"]], HS_COL[["Persistent"]], HS_COL[["Improving"]])),
   hotspots %>%
     transmute(Status = as.character(status), Ward = ward,
-              Location = sprintf('<a href="%s" target="_blank" rel="noopener">%s</a>', map_url, htmltools::htmlEscape(location)),
+              Location = sprintf('<a href="%s" target="_blank" rel="noopener">%s</a> <a href="%s" target="_blank" rel="noopener" style="font-size:0.8em;color:#51606F">Street View</a>',
+                                 map_url, htmltools::htmlEscape(location), streetview_url),
               `Last 3 mo` = requests_last3, `Last 12 mo` = requests_last12,
               `Months with requests (of 12)` = months_last12, `Last request` = format(last_request, "%Y-%m-%d"),
               s = as.integer(status)) %>%

@@ -23,6 +23,7 @@
 #          output/tables/backlog_ward.csv, output/tables/chronic_locations.csv
 
 suppressPackageStartupMessages({ library(tidyverse); library(lubridate); library(here) })
+source(here("R", "map_links.R"))     # Google Maps / Street View link helpers
 
 CHRONIC_MONTHS <- 12
 DLAT <- 0.0009; DLON <- 0.0012        # about 330 ft x 330 ft in Chicago
@@ -70,8 +71,7 @@ chronic <- cells %>%
   filter(months_with_requests >= CHRONIC_MONTHS) %>%
   arrange(ward, desc(months_with_requests), desc(requests)) %>%
   group_by(ward) %>% mutate(rank_in_ward = row_number()) %>% ungroup() %>%
-  mutate(map_url = sprintf("https://www.openstreetmap.org/?mlat=%.5f&mlon=%.5f#map=19/%.5f/%.5f",
-                           lat, lon, lat, lon))
+  mutate(map_url = gmaps_url(address, lat, lon), streetview_url = streetview_url(lat, lon))
 attr(chronic, "window") <- c(start, lm)
 saveRDS(chronic, here("data", "chronic.rds"))
 write_csv(chronic, here("output", "tables", "chronic_locations.csv"))
