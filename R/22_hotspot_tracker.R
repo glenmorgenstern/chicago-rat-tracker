@@ -59,6 +59,12 @@ labels <- req %>% semi_join(status, by = c("gx", "gy")) %>% group_by(gx, gy) %>%
             address = { a <- STREET_ADDRESS[!is.na(STREET_ADDRESS)]
                         if (length(a)) names(which.max(table(a))) else NA_character_ },
             lat = mean(LATITUDE), lon = mean(LONGITUDE),
+            # Street View point: where requests at the most common address were geocoded
+            # (on the street frontage), rather than the middle of the cell
+            sv_lat = { a <- STREET_ADDRESS; top <- names(which.max(table(a)))
+                       if (length(top)) median(LATITUDE[a %in% top]) else median(LATITUDE) },
+            sv_lon = { a <- STREET_ADDRESS; top <- names(which.max(table(a)))
+                       if (length(top)) median(LONGITUDE[a %in% top]) else median(LONGITUDE) },
             last_request = max(as.Date(CREATED_DATE_PARSED)), .groups = "drop")
 
 hotspots <- status %>%
@@ -70,7 +76,7 @@ hotspots <- status %>%
          baseline_last3 = replace_na(baseline_last3, 0),
          status = factor(status, levels = c("New", "Emerging", "Persistent", "Improving")),
          location = ifelse(is.na(address), sprintf("Near %.4f, %.4f", lat, lon), address),
-         map_url = gmaps_url(address, lat, lon), streetview_url = streetview_url(lat, lon),
+         map_url = gmaps_url(address, lat, lon), streetview_url = streetview_url(sv_lat, sv_lon),
          key = paste(gx, gy)) %>%
   arrange(status, ward, desc(requests_last12))
 # census tract of each hotspot (for tract popups on the map)

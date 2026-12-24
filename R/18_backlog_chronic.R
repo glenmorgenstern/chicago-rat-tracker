@@ -66,12 +66,18 @@ chronic <- cells %>%
             address = { a <- STREET_ADDRESS[!is.na(STREET_ADDRESS)]
                         if (length(a)) names(which.max(table(a))) else NA_character_ },
             lat = mean(LATITUDE), lon = mean(LONGITUDE),
+            # Street View point: where requests at the most common address were geocoded
+            # (on the street frontage), rather than the middle of the cell
+            sv_lat = { a <- STREET_ADDRESS; top <- names(which.max(table(a)))
+                       if (length(top)) median(LATITUDE[a %in% top]) else median(LATITUDE) },
+            sv_lon = { a <- STREET_ADDRESS; top <- names(which.max(table(a)))
+                       if (length(top)) median(LONGITUDE[a %in% top]) else median(LONGITUDE) },
             last_request = max(as.Date(CREATED_DATE_PARSED)),
             .groups = "drop") %>%
   filter(months_with_requests >= CHRONIC_MONTHS) %>%
   arrange(ward, desc(months_with_requests), desc(requests)) %>%
   group_by(ward) %>% mutate(rank_in_ward = row_number()) %>% ungroup() %>%
-  mutate(map_url = gmaps_url(address, lat, lon), streetview_url = streetview_url(lat, lon))
+  mutate(map_url = gmaps_url(address, lat, lon), streetview_url = streetview_url(sv_lat, sv_lon))
 attr(chronic, "window") <- c(start, lm)
 saveRDS(chronic, here("data", "chronic.rds"))
 write_csv(chronic, here("output", "tables", "chronic_locations.csv"))
