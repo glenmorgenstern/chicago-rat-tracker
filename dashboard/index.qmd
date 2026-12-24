@@ -50,7 +50,10 @@ chronic  <- readRDS(here("data", "chronic.rds"))
 survey   <- readRDS(here("data", "survey_list.rds"))
 sstops   <- readRDS(here("data", "survey_stops.rds"))
 hotspots <- readRDS(here("data", "hotspots.rds"))       # R/22: new, emerging, persistent, improving
-HS_COL   <- c(New = "#E4002B", Emerging = "#F28C28", Persistent = "#7A0019", Improving = "#2E8B57")
+# Okabe-Ito colors (distinguishable with common color-vision differences, and not blue,
+# so they stand out on the blue map layers); darker versions for text on white
+HS_COL   <- c(New = "#D55E00", Emerging = "#F0E442", Persistent = "#000000", Improving = "#009E73")
+HS_TXT   <- c(New = "#B34700", Emerging = "#7A6F00", Persistent = "#000000", Improving = "#007A5A")
 hs_line <- function(df) {                     # "Hotspots: 2 new, 1 persistent" or ""
   if (!nrow(df)) return("")
   tb <- table(df$status); tb <- tb[tb > 0]
@@ -386,7 +389,8 @@ leaflet(options = leafletOptions(minZoom = 9, zoomSnap = 0.25, zoomDelta = 0.5))
   addPolygons(data = wards, fill = FALSE, color = INK, weight = 1.2, opacity = 0.7,
               group = "Ward outlines") %>%
   addMapPane("hotspots", zIndex = 450) %>%     # above polygons (400), below popups (700)
-  addCircleMarkers(lng = hotspots$lon, lat = hotspots$lat, radius = 5, weight = 1, color = "#FFFFFF",
+  addCircleMarkers(lng = hotspots$lon, lat = hotspots$lat, radius = 3.5, weight = 0.8,
+                   color = ifelse(hotspots$status == "Persistent", "#FFFFFF", "#1B2A3A"),  # white ring on black dots
                    options = pathOptions(pane = "hotspots"),
                    fillColor = unname(HS_COL[as.character(hotspots$status)]), fillOpacity = 0.95,
                    popup = hs_pop, popupOptions = popopt, group = "Hotspots") %>%
@@ -678,7 +682,7 @@ wboard %>% left_join(ca_short, by = "ward") %>%
 #| title: "Hotspot changes"
 htmltools::tagList(
   htmltools::HTML(sprintf('<p class="fine" style="max-width:none;margin:0 0 6px">Spots about 330 ft across. <b style="color:%s">New</b>: chronic now (requests in 12+ of the last 24 months) but not a year ago. <b style="color:%s">Emerging</b>: not chronic, but 6+ requests in the last 3 months, far above the same months in the two years before. <b style="color:%s">Persistent</b>: chronic now and a year ago. <b style="color:%s">Improving</b>: chronic a year ago, with requests in 3 or fewer of the past 12 months. Turn on <i>Hotspots</i> on the Map to see them.</p>',
-    HS_COL[["New"]], HS_COL[["Emerging"]], HS_COL[["Persistent"]], HS_COL[["Improving"]])),
+    HS_TXT[["New"]], HS_TXT[["Emerging"]], HS_TXT[["Persistent"]], HS_TXT[["Improving"]])),
   hotspots %>%
     transmute(Status = as.character(status), Ward = ward,
               Location = sprintf('<a href="%s" target="_blank" rel="noopener">%s</a> <a href="%s" target="_blank" rel="noopener" style="font-size:0.8em;color:#51606F">Street View</a>',
@@ -691,6 +695,6 @@ htmltools::tagList(
                              language = list(search = "", searchPlaceholder = "Find a ward, status, or street"),
                              order = list(list(7, "asc"), list(3, "desc")),
                              columnDefs = list(list(visible = FALSE, targets = 7)))) %>%
-    formatStyle("Status", fontWeight = "bold", color = styleEqual(names(HS_COL), unname(HS_COL)))
+    formatStyle("Status", fontWeight = "bold", color = styleEqual(names(HS_TXT), unname(HS_TXT)))
 )
 ```
