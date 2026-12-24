@@ -54,6 +54,19 @@ hotspots <- readRDS(here("data", "hotspots.rds"))       # R/22: new, emerging, p
 # so they stand out on the blue map layers); darker versions for text on white
 HS_COL   <- c(New = "#D55E00", Emerging = "#F0E442", Persistent = "#000000", Improving = "#009E73")
 HS_TXT   <- c(New = "#B34700", Emerging = "#7A6F00", Persistent = "#000000", Improving = "#007A5A")
+# 24-month bar sparkline (inline SVG): one bar per month, oldest at left; shared scale,
+# full height = SPARK_CAP or more requests; faint line marks one year ago
+SPARK_CAP <- 5
+spark_svg <- function(counts_csv, color, label) {
+  n <- as.integer(strsplit(counts_csv, ",")[[1]])
+  h <- pmin(n, SPARK_CAP) / SPARK_CAP * 16
+  bars <- paste0(sprintf('<rect x="%d" y="%.1f" width="3" height="%.1f" fill="%s"/>',
+                         (seq_along(n) - 1) * 4, 18 - h, h, color)[n > 0], collapse = "")
+  sprintf(paste0('<svg width="96" height="20" viewBox="0 0 96 20" role="img" aria-label="%s" style="vertical-align:middle;margin-left:10px">',
+                 '<title>%s</title><line x1="0" y1="18.5" x2="96" y2="18.5" stroke="#D5DCE3"/>',
+                 '<line x1="47.5" y1="2" x2="47.5" y2="20" stroke="#B8C2CC" stroke-dasharray="2,2"/>%s</svg>'),
+          label, label, bars)
+}
 hs_line <- function(df) {                     # "Hotspots: 2 new, 1 persistent" or ""
   if (!nrow(df)) return("")
   tb <- table(df$status); tb <- tb[tb > 0]
@@ -681,20 +694,24 @@ wboard %>% left_join(ca_short, by = "ward") %>%
 ```{r}
 #| title: "Hotspot changes"
 htmltools::tagList(
-  htmltools::HTML(sprintf('<p class="fine" style="max-width:none;margin:0 0 6px">Spots about 330 ft across. <b style="color:%s">New</b>: chronic now (requests in 12+ of the last 24 months) but not a year ago. <b style="color:%s">Emerging</b>: not chronic, but 6+ requests in the last 3 months, far above the same months in the two years before. <b style="color:%s">Persistent</b>: chronic now and a year ago. <b style="color:%s">Improving</b>: chronic a year ago, with requests in 3 or fewer of the past 12 months. Turn on <i>Hotspots</i> on the Map to see them.</p>',
+  htmltools::HTML(sprintf('<p class="fine" style="max-width:none;margin:0 0 6px">Spots about 330 ft across. <b style="color:%s">New</b>: chronic now (requests in 12+ of the last 24 months) but not a year ago. <b style="color:%s">Emerging</b>: not chronic, but 6+ requests in the last 3 months, far above the same months in the two years before. <b style="color:%s">Persistent</b>: chronic now and a year ago. <b style="color:%s">Improving</b>: chronic a year ago, with requests in 3 or fewer of the past 12 months. Bars show requests in each of the last 24 months (oldest at left; the dotted line marks one year ago; full height = 5 or more). Turn on <i>Hotspots</i> on the Map to see them.</p>',
     HS_TXT[["New"]], HS_TXT[["Emerging"]], HS_TXT[["Persistent"]], HS_TXT[["Improving"]])),
   hotspots %>%
     transmute(Status = as.character(status), Ward = ward,
               Location = sprintf('<a href="%s" target="_blank" rel="noopener">%s</a> <a href="%s" target="_blank" rel="noopener" style="font-size:0.8em;color:#51606F">Street View</a>',
                                  map_url, htmltools::htmlEscape(location), streetview_url),
               `Last 3 mo` = requests_last3, `Last 12 mo` = requests_last12,
-              `Months with requests (of 12)` = months_last12, `Last request` = format(last_request, "%Y-%m-%d"),
+              `Last 24 months` = mapply(spark_svg, monthly_24, HS_TXT[as.character(status)],
+                sprintf("Requests in each of the last 24 months: %s (requests in %d of the last 12 months)",
+                        gsub(",", ", ", monthly_24), months_last12)),
+              `Last request` = format(last_request, "%Y-%m-%d"),
               s = as.integer(status)) %>%
-    datatable(rownames = FALSE, escape = c(-3), class = "compact stripe nowrap",
+    datatable(rownames = FALSE, escape = c(-3, -6), class = "compact stripe nowrap",
               options = list(pageLength = 10, dom = "ftip", scrollX = TRUE,
                              language = list(search = "", searchPlaceholder = "Find a ward, status, or street"),
                              order = list(list(7, "asc"), list(3, "desc")),
-                             columnDefs = list(list(visible = FALSE, targets = 7)))) %>%
+                             columnDefs = list(list(visible = FALSE, targets = 7),
+                                               list(orderable = FALSE, targets = 5)))) %>%
     formatStyle("Status", fontWeight = "bold", color = styleEqual(names(HS_TXT), unname(HS_TXT)))
 )
 ```

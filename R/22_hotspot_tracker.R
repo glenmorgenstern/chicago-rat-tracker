@@ -53,6 +53,14 @@ status <- bind_rows(
            p = ppois(requests_last3 - 1, pmax(baseline_last3, 0.5), lower.tail = FALSE)) %>%
     filter(requests_last3 >= EMERGING_MIN, p < EMERGING_P) %>% transmute(gx, gy, status = "Emerging"))
 
+# monthly requests over the last 24 months at each location, oldest first (for the sparklines)
+months24 <- seq(lm %m-% months(23), lm, by = "month")
+monthly <- req %>% filter(month >= min(months24), month <= lm) %>%
+  semi_join(status, by = c("gx", "gy")) %>% count(gx, gy, month) %>%
+  complete(nesting(gx, gy), month = months24, fill = list(n = 0L)) %>%
+  arrange(gx, gy, month) %>% group_by(gx, gy) %>%
+  summarise(monthly_24 = paste(n, collapse = ","), .groups = "drop")
+
 # label each location: ward, most frequent address, center, last request (all-time data)
 labels <- req %>% semi_join(status, by = c("gx", "gy")) %>% group_by(gx, gy) %>%
   summarise(ward = as.integer(names(which.max(table(ward)))),
@@ -68,7 +76,7 @@ labels <- req %>% semi_join(status, by = c("gx", "gy")) %>% group_by(gx, gy) %>%
             last_request = max(as.Date(CREATED_DATE_PARSED)), .groups = "drop")
 
 hotspots <- status %>%
-  left_join(labels, by = c("gx", "gy")) %>%
+  left_join(labels, by = c("gx", "gy")) %>% left_join(monthly, by = c("gx", "gy")) %>%
   left_join(now %>% select(gx, gy, months_last24 = mo), by = c("gx", "gy")) %>%
   left_join(last12, by = c("gx", "gy")) %>% left_join(last3, by = c("gx", "gy")) %>%
   left_join(prior3 %>% select(gx, gy, baseline_last3), by = c("gx", "gy")) %>%
