@@ -75,7 +75,7 @@ jobs:
             echo "::warning::main changed during this run; skipping the data commit to avoid overwriting newer data."
             exit 0
           fi
-          git add data/requests.rds output/tables/ward_*.csv
+          git add data/requests.rds output/tables/ward_*.csv data/snapshots/
           # monthly signal files, so the under-reporting flag survives a failed refresh next month
           git add data-raw/signals/food_inspections_all.rds data-raw/signals/food_inspections_rodent.rds \
                   data-raw/signals/rodent_311_duplicates.rds 2>/dev/null || true

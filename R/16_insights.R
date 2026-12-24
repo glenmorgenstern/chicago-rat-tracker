@@ -31,6 +31,7 @@ bt   <- readRDS(here("data", "ward_backtest.rds"))
 meta <- readRDS(here("data", "dashboard_meta.rds"))
 ts   <- readRDS(here("data", "tract_summary.rds"))
 wb   <- readRDS(here("data", "ward_tract_board.rds"))
+chg  <- if (file.exists(here("data", "changes.rds"))) readRDS(here("data", "changes.rds")) else NULL   # R/23
 
 r1 <- function(x) round(x, 1)
 mon <- function(d) format(d, "%B %Y")
@@ -93,6 +94,26 @@ template <- list(
                      abs(city$yoy3), if (city$yoy3 >= 0) "higher" else "lower"),
   # each bullet: a lead-in line plus one sub-line per ward or tract
   bullets = list(
+    # what changed this month (R/23): hotspots always; list and flag changes once a prior month exists
+    if (!is.null(chg)) {
+      hs <- chg$city$hotspots; g <- function(k) if (k %in% names(hs)) as.integer(hs[[k]]) else 0L
+      items <- c(
+        sprintf("%s: %s requests, %s than %s (%s)", format(chg$month, "%B %Y"), scales::comma(chg$city$last_month),
+                if (chg$city$last_month >= chg$city$year_ago) "more" else "fewer",
+                format(chg$month %m-% months(12), "%B %Y"), scales::comma(chg$city$year_ago)),
+        if (!is.null(chg$city$forecast))
+          sprintf("We had forecast %s for the month (80%% range %s to %s)", scales::comma(round(chg$city$forecast$mean)),
+                  scales::comma(round(chg$city$forecast$lo80)), scales::comma(round(chg$city$forecast$hi80))),
+        sprintf("Hotspots: %d new, %d emerging, %d improving (see Trends, Hotspot changes)", g("New"), g("Emerging"), g("Improving")),
+        if (!is.null(chg$city$survey)) {
+          sc <- setNames(chg$city$survey$n, chg$city$survey$change); v <- function(k) if (k %in% names(sc)) sc[[k]] else 0L
+          sprintf("Survey list: %d added, %d dropped, %d moved up, %d moved down", v("added"), v("dropped"), v("moved up"), v("moved down"))
+        },
+        if (length(chg$city$newly_flagged)) sprintf("Newly flagged for possible under-reporting: Ward %s", paste(chg$city$newly_flagged, collapse = ", ")),
+        if (length(chg$city$unflagged)) sprintf("No longer flagged: Ward %s", paste(chg$city$unflagged, collapse = ", ")),
+        if (!chg$has_previous) "Comparisons with last month's survey list and forecasts start next month")
+      list(text = "What changed this month:", items = items)
+    },
     list(text = "Largest 12-month increases:",
          items = pmap_chr(top_w12, function(ward, community_areas, yoy12, last12, prev12)
            sprintf("Ward %d (%s): %s, from %s to %s requests", ward, community_areas, pct(yoy12),
@@ -102,9 +123,9 @@ template <- list(
            sprintf("Ward %d (%s): %s, from %s to %s requests", ward, community_areas, pct(yoy3),
                    scales::comma(prev3), scales::comma(last3)))),
     if (nrow(accel)) list(text = "Picking up recently (3-month change well above the 12-month change):",
-                          items = pmap_chr(accel, function(ward, yoy12, yoy3)
-                            sprintf("Ward %d (%s): %s over 12 months, %s over the last 3", ward,
-                                    tw$community_areas[tw$ward == ward], pct(yoy12), pct(yoy3)))),
+         items = pmap_chr(accel, function(ward, yoy12, yoy3)
+           sprintf("Ward %d (%s): %s over 12 months, %s over the last 3", ward,
+                   tw$community_areas[tw$ward == ward], pct(yoy12), pct(yoy3)))),
     list(text = sprintf("%d of %d census tracts had more requests than a year earlier. Wards with the most rising tracts:",
                         tracts_up, nrow(ts)),
          items = pmap_chr(board, function(ward, tracts_up, tracts)
@@ -164,7 +185,7 @@ if (nzchar(key)) {
     paste(vapply(body$content, function(b) if (identical(b$type, "text")) b$text else "", ""),
           collapse = "")
   }, error = function(e) { message("AI summary skipped: ", conditionMessage(e)); NULL })
-  
+
   if (!is.null(res) && nzchar(res)) {
     lines <- str_trim(str_split(res, "\n")[[1]]); lines <- lines[nzchar(lines)]
     chk <- check_numbers(res, facts)

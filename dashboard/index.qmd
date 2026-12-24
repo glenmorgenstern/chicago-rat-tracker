@@ -49,6 +49,8 @@ RED_TXT  <- "#C8102E"
 chronic  <- readRDS(here("data", "chronic.rds"))
 survey   <- readRDS(here("data", "survey_list.rds"))
 sstops   <- readRDS(here("data", "survey_stops.rds"))
+hotspots <- readRDS(here("data", "hotspots.rds"))       # R/22: new, emerging, persistent, improving
+HS_COL   <- c(New = "#E4002B", Emerging = "#F28C28", Persistent = "#7A0019", Improving = "#2E8B57")
 hover_obs <- function(m, y) sprintf("%s<br>Observed: %s requests", format(m, "%b %Y"), fmt(y))
 hover_fc  <- function(m, y, lo, hi) sprintf("%s<br>Forecast: %s requests<br>80%% range: %s to %s",
                                             format(m, "%b %Y"), fmt(y), fmt(lo), fmt(hi))
@@ -127,6 +129,12 @@ htmltools::tagList(
 </form>
 <div id="rt-out" aria-live="polite" style="margin-top:10px"></div>
 <p class="fine" style="margin-top:8px">Address search by OpenStreetMap Nominatim (&copy; OpenStreetMap contributors). You can also type coordinates, like 41.92, -87.64.</p>
+<h2 style="font-size:1rem;font-weight:700;margin:1.2rem 0 0.6rem;border-top:1px solid #D5DCE3;padding-top:0.9rem">Seeing rats? What you can do</h2>
+<div class="lede" style="font-size:0.95rem">
+<p><b>Report it:</b> call 311 or file a rodent baiting request at <a href="https://311.chicago.gov" target="_blank" rel="noopener">311.chicago.gov</a>. City crews inspect and bait the area, usually within a couple of weeks, and every report helps show where the problem is.</p>
+<p><b>Cut off food and shelter:</b> keep garbage in carts with lids closed, pick up pet food, bird seed, and fallen fruit, clear weeds and clutter near buildings, and seal gaps where rats can get in.</p>
+<p><a href="https://www.chicago.gov/city/en/depts/streets/provdrs/rodent.html" target="_blank" rel="noopener">More from the City of Chicago on rodent control</a></p>
+</div>
 <h2 style="font-size:1rem;font-weight:700;margin:1.2rem 0 0.6rem;border-top:1px solid #D5DCE3;padding-top:0.9rem">Where to look next</h2>
 <div class="lede" style="font-size:0.95rem">
    <p><b>Map:</b> wards, census tracts, block-level hotspots, and chronic locations, with forecasts. Pick a layer at the top left.</p>
@@ -316,13 +324,14 @@ g <- grid %>% filter(last12 + prev12 >= 5)
 lim_g <- quantile(abs(g$change), 0.98)
 pg <- colorNumeric(div_pal, c(-lim_g, lim_g))
 
-# Chronic locations
-ch_pop <- sprintf(
-  "<b>Chronic location</b> (Ward %d)<br>%s<br>Requests in %d of the last 24 months (%d requests)<br>Last request: %s<br><a href=\"%s\" target=\"_blank\" rel=\"noopener\">Open in OpenStreetMap</a>",
-  chronic$ward, ifelse(is.na(chronic$address), sprintf("Near %.4f, %.4f", chronic$lat, chronic$lon),
-                       htmltools::htmlEscape(chronic$address)),
-  chronic$months_with_requests, chronic$requests, format(chronic$last_request, "%b %d, %Y"),
-  chronic$map_url)
+# Hotspots (chronic locations and how they are changing)
+hs_explain <- c(New = "chronic now, not a year ago", Emerging = "sudden rise in the last 3 months",
+                Persistent = "chronic now and a year ago", Improving = "was chronic; few requests in the past year")
+hs_pop <- sprintf(
+  "<b>%s hotspot</b> (Ward %d)<br><span style=\"color:#51606F\">%s</span><br>%s<br>Requests: %d in the last 3 months, %d in the last 12 (in %d of those months)<br>Last request: %s<br><a href=\"%s\" target=\"_blank\" rel=\"noopener\">Open in OpenStreetMap</a>",
+  hotspots$status, hotspots$ward, hs_explain[as.character(hotspots$status)],
+  htmltools::htmlEscape(hotspots$location), hotspots$requests_last3, hotspots$requests_last12,
+  hotspots$months_last12, format(hotspots$last_request, "%b %d, %Y"), hotspots$map_url)
 
 L <- c(w_last = "Wards: requests, last 12 months",
        w_fc   = "Wards: forecast, next 12 months",
@@ -366,9 +375,11 @@ leaflet(options = leafletOptions(minZoom = 9, zoomSnap = 0.25, zoomDelta = 0.5))
                   g$last12, g$prev12, g$change), htmltools::HTML)) %>%
   addPolygons(data = wards, fill = FALSE, color = INK, weight = 1.2, opacity = 0.7,
               group = "Ward outlines") %>%
-  addCircleMarkers(lng = chronic$lon, lat = chronic$lat, radius = 3.5, weight = 1.5, color = INK,
-                   fillColor = RED, fillOpacity = 0.9, popup = ch_pop, popupOptions = popopt,
-                   group = "Chronic locations") %>%
+  addCircleMarkers(lng = hotspots$lon, lat = hotspots$lat, radius = 4, weight = 1, color = "#FFFFFF",
+                   fillColor = unname(HS_COL[as.character(hotspots$status)]), fillOpacity = 0.95,
+                   popup = hs_pop, popupOptions = popopt, group = "Hotspots") %>%
+  addLegend("bottomleft", opacity = 0.9, colors = unname(HS_COL), labels = names(HS_COL),
+            title = "Hotspots", className = "info legend hs-legend") %>%
   lg(pw$last, map_df$rate_last12, "Requests per 1,000<br>residents, last 12 months", "w_last") %>%
   lg(pw$fc, map_df$rate_next12, "Forecast requests per 1,000<br>residents, next 12 months", "w_fc") %>%
   lg(pw$tr, c(-lim_t, lim_t), "Long-run change<br>(% per year)", "w_tr") %>%
@@ -380,9 +391,9 @@ leaflet(options = leafletOptions(minZoom = 9, zoomSnap = 0.25, zoomDelta = 0.5))
   addLegend("bottomright", opacity = 0.9, colors = c(unname(tier_col), "#EEF1F4"),
             labels = c(tiers, "Not listed"),
             title = "Proactive survey<br>priority", className = "info legend t_sv") %>%
-  addLayersControl(baseGroups = unname(L), overlayGroups = c("Ward outlines", "Chronic locations"),
+  addLayersControl(baseGroups = unname(L), overlayGroups = c("Ward outlines", "Hotspots"),
                    position = "topleft", options = layersControlOptions(collapsed = FALSE)) %>%
-  hideGroup(unname(L[-1])) %>% hideGroup(c("Ward outlines", "Chronic locations")) %>%
+  hideGroup(unname(L[-1])) %>% hideGroup(c("Ward outlines", "Hotspots")) %>%
   setView(-87.68, 41.84, zoom = 10) %>%
   htmlwidgets::onRender("
     function(el, x, data) {
@@ -395,13 +406,16 @@ leaflet(options = leafletOptions(minZoom = 9, zoomSnap = 0.25, zoomDelta = 0.5))
         if (!fitted && el.clientWidth > 0 && el.clientHeight > 0) {
           map.invalidateSize(); map.fitBounds([[41.645, -87.94], [42.023, -87.524]]); fitted = true;
         }
+        var hsOn = (function() { var g = map.layerManager && map.layerManager.getLayerGroup('Hotspots', false);
+                                 return !!(g && map.hasLayer(g)); })();
         el.querySelectorAll('.legend').forEach(function(lg) {
           // on phones, hide every legend while a popup is open so the popup has room
-          lg.style.display = (phone && popupOpen) ? 'none' :
-                             (lg.classList.contains(data.keys[current]) ? '' : 'none');
+          var show = lg.classList.contains('hs-legend') ? hsOn : lg.classList.contains(data.keys[current]);
+          lg.style.display = (phone && popupOpen) ? 'none' : (show ? '' : 'none');
         });
       }
       map.on('baselayerchange', function(e) { current = e.name; sync(); });
+      map.on('overlayadd overlayremove', function() { setTimeout(sync, 0); });
       map.on('resize', sync);
       new MutationObserver(sync).observe(el, {childList: true, subtree: true});
       sync();
@@ -646,4 +660,24 @@ wboard %>% left_join(ca_short, by = "ward") %>%
   formatStyle("Requests vs. last year (%)", color = styleInterval(0, c(INK, RED_TXT))) %>%
   formatStyle("Requests vs. last year (%)", valueColumns = "rank",
               fontWeight = styleInterval(5.5, c("bold", "normal")))
+```
+
+```{r}
+#| title: "Hotspot changes"
+htmltools::tagList(
+  htmltools::HTML(sprintf('<p class="fine" style="max-width:none;margin:0 0 6px">Spots about 330 ft across. <b style="color:%s">New</b>: chronic now (requests in 12+ of the last 24 months) but not a year ago. <b style="color:%s">Emerging</b>: not chronic, but 6+ requests in the last 3 months, far above the same months in the two years before. <b style="color:%s">Persistent</b>: chronic now and a year ago. <b style="color:%s">Improving</b>: chronic a year ago, with requests in 3 or fewer of the past 12 months. Turn on <i>Hotspots</i> on the Map to see them.</p>',
+    HS_COL[["New"]], HS_COL[["Emerging"]], HS_COL[["Persistent"]], HS_COL[["Improving"]])),
+  hotspots %>%
+    transmute(Status = as.character(status), Ward = ward,
+              Location = sprintf('<a href="%s" target="_blank" rel="noopener">%s</a>', map_url, htmltools::htmlEscape(location)),
+              `Last 3 mo` = requests_last3, `Last 12 mo` = requests_last12,
+              `Months with requests (of 12)` = months_last12, `Last request` = format(last_request, "%Y-%m-%d"),
+              s = as.integer(status)) %>%
+    datatable(rownames = FALSE, escape = c(-3), class = "compact stripe nowrap",
+              options = list(pageLength = 10, dom = "ftip", scrollX = TRUE,
+                             language = list(search = "", searchPlaceholder = "Find a ward, status, or street"),
+                             order = list(list(7, "asc"), list(3, "desc")),
+                             columnDefs = list(list(visible = FALSE, targets = 7)))) %>%
+    formatStyle("Status", fontWeight = "bold", color = styleEqual(names(HS_COL), unname(HS_COL)))
+)
 ```

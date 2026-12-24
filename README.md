@@ -12,6 +12,7 @@ Built by Glen Morgenstern and Lienne Childs, growing out of our STAT 35800 (Stat
 - **Map:** one map with layers for wards (requests, forecast, getting worse fastest, days to close), census tracts (change vs. last year, forecast, survey priority), block-level hotspots, and chronic locations.
 - **Wards:** the 12-month forecast for any ward, a table of all 50 wards, a proactive survey list of census tracts to survey before complaints arrive (Survey first, Survey next, Watch list) (with reasons, survey stops, and a CSV download), and links to printable one-page ward reports (`ward-reports/ward-<n>.html`) with each ward's open backlog and chronic locations.
 - **Trends:** year-over-year tables by ward, community area, and census tract, and wards ranked by rising tracts.
+- **Hotspot changes and "what changed":** chronic locations tracked as new, emerging, persistent, or improving (Map overlay; Trends > Hotspot changes), and a monthly "what changed" summary on the Overview and in each ward report. Monthly snapshots in `data/snapshots/` make the month-to-month comparisons possible.
 - **Possible under-reporting flag:** wards where several independent signals suggest requests understate rodent activity get one extra point on the proactive survey list. See `SIGNALS_RESULTS.md`.
 - **About** (the info button): methods and caveats in plain language.
 

@@ -13,10 +13,12 @@ source(here::here("R", "09_ward_forecast.R"))    # ward model, backtest, forecas
 source(here::here("R", "10_tract_panel.R"))      # tract panel
 source(here::here("R", "14_tract_forecast.R"))   # tract model, forecasts, leaderboards (~2 min)
 source(here::here("R", "15_trends.R"))           # Trends tab tables
-source(here::here("R", "16_insights.R"))         # Overview insights (Claude if ANTHROPIC_API_KEY is set)
 source(here::here("R", "18_backlog_chronic.R"))  # open backlog + chronic locations
 source(here::here("R", "21_reporting_signals.R")) # ward "possible under-reporting" flag (used by 19)
 source(here::here("R", "19_survey_list.R"))      # proactive survey list
+source(here::here("R", "22_hotspot_tracker.R"))  # hotspots: new, emerging, persistent, improving
+source(here::here("R", "23_changes.R"))          # monthly snapshot + what changed since last month
+source(here::here("R", "16_insights.R"))         # Overview insights (Claude if ANTHROPIC_API_KEY is set)
 source(here::here("R", "17_ward_reports.R"))     # one-page ward reports + address lookup data
 source(here::here("R", "20_site_meta.R"))        # link previews, favicon, sitemap
 status <- system2("quarto", c("render", here::here("dashboard")))

@@ -35,6 +35,7 @@ tiers  <- levels(survey$priority)
 wrep   <- if (file.exists(here("data", "ward_reporting.rds"))) readRDS(here("data", "ward_reporting.rds")) else NULL
 flagged_wards <- if (is.null(wrep)) integer(0) else wrep$ward[wrep$flagged]
 blog_asof <- attr(blog, "as_of")
+chg    <- if (file.exists(here("data", "changes.rds"))) readRDS(here("data", "changes.rds")) else NULL   # from 23
 
 INK <- "#1B2A3A"; BLUE <- "#41B6E6"; DEEP <- "#1F6F94"; RED <- "#E4002B"; RED_TXT <- "#C8102E"
 source(here("R", "site_config.R"))
@@ -87,6 +88,8 @@ table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
 th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--rule); }
 a { color: #1F6F94; }
 th { font-weight: 700; } td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.changed { font-size: 11.5px; line-height: 1.45; margin: -4px 0 12px; padding: 6px 10px;
+           background: #EAF6FC; border-left: 3px solid #41B6E6; border-radius: 3px; }
 .fine { font-size: 10.5px; color: var(--muted); line-height: 1.45; margin-top: 12px; }
 .toolbar { width: 8.5in; margin: 16px auto 0; display: flex; gap: 10px; }
 .toolbar a, .toolbar button { font: inherit; font-size: 14px; padding: 6px 12px; border: 1px solid var(--rule);
@@ -158,6 +161,23 @@ for (w in 1:50) {
   more_link <- if (n_chronic > CH_FIT) sprintf(
     '<p class="fine" style="margin-top:4px"><a href="ward-%d-locations.html"><b>See all %d chronic locations</b></a> (separate page).</p>',
     w, n_chronic) else ""
+  # ---- what changed this month (R/23) ----
+  changed_html <- ""
+  if (!is.null(chg)) {
+    cw <- chg$ward %>% filter(ward == w)
+    parts <- c(
+      sprintf("%s requests in %s (%s in %s)", fmt(cw$last_month), format(chg$month, "%B"),
+              fmt(cw$year_ago), format(chg$month %m-% months(12), "%B %Y")),
+      if (!is.na(cw$fc_mean)) sprintf("we had forecast %s (range %s to %s)", fmt(cw$fc_mean), fmt(cw$fc_lo), fmt(cw$fc_hi)),
+      sprintf("hotspots: %d new, %d emerging, %d improving", cw$New, cw$Emerging, cw$Improving),
+      if (cw$New > 0 && !is.na(cw$example_new)) sprintf("newest at %s", htmlEscape(str_to_title(cw$example_new))),
+      if (chg$has_previous && (cw$added + cw$dropped + cw$`moved up` + cw$`moved down`) > 0)
+        sprintf("survey list: %d added, %d dropped, %d moved up, %d moved down", cw$added, cw$dropped, cw$`moved up`, cw$`moved down`),
+      if (!is.na(cw$flag_change)) cw$flag_change,
+      if (!is.na(cw$open_prev)) sprintf("open requests %d (%d last month)", cw$open, cw$open_prev))
+    changed_html <- sprintf('<p class="changed"><b>What changed in %s:</b> %s.</p>',
+                            format(chg$month, "%B %Y"), paste(parts, collapse = "; "))
+  }
   cls <- function(x) if (isTRUE(x > 0)) "up" else ""
   stat <- function(v, l, cl = "") sprintf('<div class="stat"><div class="v %s">%s</div><div class="l">%s</div></div>', cl, v, l)
   stats <- paste0(
@@ -196,6 +216,7 @@ for (w in 1:50) {
 <div class="sub">%s</div><div class="sub">Data through %s</div></div>
 <div class="brand"><b>Chicago Rat Tracker</b><br>%s</div></header>
 <section class="stats">%s</section>
+%s
 <section class="row">
 <div><h2>Monthly requests, with 12-month forecast (dotted) and 80%% range</h2><img alt="Monthly rodent requests in Ward %d since January 2022 with a 12-month forecast" src="%s"></div>
 <div><h2>Census tracts: change vs. prior 12 months</h2><img alt="Map of census tracts in Ward %d shaded by change in requests" src="%s"></div>
@@ -215,7 +236,7 @@ Requests are assigned to the 2023 ward map from their coordinates. Tracts are sh
 Forecast ranges show likely values but are not guarantees. Full methods: %sabout.html. %s%s</p>
 </main></body></html>',
     page_title, head_tags(page_title, page_desc, sprintf("ward-reports/ward-%d.html", w), root = "../"),
-    report_css, w, htmlEscape(areas), mon(lm), SITE, stats,
+    report_css, w, htmlEscape(areas), mon(lm), SITE, stats, changed_html,
     w, png64(p1, 4.6, 2.2), w, png64(p2, 3.2, 2.45), n_sv_first, rows, flag_note, n_chronic, ch_rows, more_link, SITE,
     htmlEscape(site$disclaimer), contact_line)
   writeLines(html, file.path(out_dir, sprintf("ward-%d.html", w)))
